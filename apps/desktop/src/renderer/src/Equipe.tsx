@@ -54,7 +54,7 @@ export function Equipe() {
       {erro && <div className="mb-4"><Mensagem tipo="erro">{erro}</Mensagem></div>}
       {ok && <div className="mb-4"><Mensagem tipo="ok">{ok}</Mensagem></div>}
 
-      <Secao cor="azul" titulo="Equipe" detalhe={ativos.length}>
+      <Secao titulo="Equipe" detalhe={ativos.length}>
         {ativos.map((p) => (
           <LinhaPessoa key={p.id} pessoa={p} souEu={p.id === perfil?.id} ehAdmin={ehAdmin}>
             <Botao
@@ -82,7 +82,7 @@ export function Equipe() {
       </Secao>
 
       {ehAdmin && convites.length > 0 && (
-        <Secao cor="violeta" titulo="Convites pendentes" detalhe={convites.length}>
+        <Secao titulo="Convites pendentes" detalhe={convites.length}>
           {convites.map((c) => (
             <div key={c.email} className="flex items-center gap-3 px-4 py-3">
               <Avatar nome={c.email} />
@@ -120,7 +120,7 @@ export function Equipe() {
       )}
 
       {ehAdmin && inativos.length > 0 && (
-        <Secao cor="cinza" titulo="Desativados" detalhe={inativos.length}>
+        <Secao titulo="Desativados" detalhe={inativos.length}>
           {inativos.map((p) => (
             <LinhaPessoa key={p.id} pessoa={p} souEu={false} ehAdmin>
               <Botao
@@ -197,7 +197,7 @@ function LinhaPessoa({
 }) {
   return (
     <div className="group flex items-center gap-3 px-4 py-3">
-      <Avatar nome={pessoa.nome} />
+      <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={28} />
       <div className="min-w-0 flex-1">
         <div className="truncate">
           {pessoa.nome}

@@ -10,8 +10,9 @@ import {
 import { supabase } from './supabase'
 import { escrever, useConsulta } from './dados'
 import { useSessao } from './Sessao'
-import { Botao, Mensagem, Pilula, Seletor, corPrazo, Secao, type CorSecao, classeStatus } from './ui'
+import { Botao, Mensagem, Pilula, Seletor, corPrazo, Secao, classeStatus } from './ui'
 import { useState } from 'react'
+import { descrever, useHistorico } from './historico'
 
 type InfoProjeto = { projeto: { id: string; nome: string; status: string; cliente: { nome: string } | null } }
 type EtapaComProjeto = Etapa & InfoProjeto
@@ -23,6 +24,7 @@ const SELECAO = '*, projeto:projetos!inner(id,nome,status,acervo,cliente:cliente
 export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) => void }) {
   const { perfil } = useSessao()
   const eu = perfil!.id
+  const h = useHistorico()
   const [erro, setErro] = useState<string | null>(null)
 
   const { dados: etapas, recarregar: recarregarEtapas } = useConsulta<EtapaComProjeto[]>(
@@ -52,8 +54,8 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
     ['entregas', 'projetos']
   )
 
-  async function salvar(tabela: 'etapas' | 'entregas', id: string, campos: Record<string, unknown>) {
-    setErro(await escrever(supabase.from(tabela).update(campos).eq('id', id)))
+  async function salvar(tabela: 'etapas' | 'entregas', item: { id: string; nome: string }, campos: Record<string, unknown>) {
+    setErro(await h.editar(tabela, item.id, campos, descrever(campos, item.nome)))
     if (tabela === 'etapas') recarregarEtapas()
     else recarregarEntregas()
   }
@@ -85,12 +87,12 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
         {e.prazo ? textoPrazo(e.prazo) : 'sem prazo'}
       </span>
       {semDono ? (
-        <Botao onClick={() => salvar('entregas', e.id, { responsavel_id: eu })}>Eu faço</Botao>
+        <Botao onClick={() => salvar('entregas', e, { responsavel_id: eu })}>Eu faço</Botao>
       ) : (
         <Seletor<StatusEntrega>
           valor={e.status}
           opcoes={STATUS_ENTREGA.map((s) => ({ id: s.id, nome: s.nome }))}
-          aoMudar={(v) => v && salvar('entregas', e.id, { status: v })}
+          aoMudar={(v) => v && salvar('entregas', e, { status: v })}
           className={`text-[12px] ${classeStatus(e.status)}`}
         />
       )}
@@ -105,11 +107,11 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
       </div>
       {e.status === 'fazendo' && <Pilula status="fazendo">Fazendo</Pilula>}
       {semDono ? (
-        <Botao onClick={() => salvar('etapas', e.id, { responsavel_id: eu })}>Eu faço</Botao>
+        <Botao onClick={() => salvar('etapas', e, { responsavel_id: eu })}>Eu faço</Botao>
       ) : (
         <div className="flex gap-1">
-          {e.status === 'a_fazer' && <Botao onClick={() => salvar('etapas', e.id, { status: 'fazendo' })}>Comecei</Botao>}
-          <Botao onClick={() => salvar('etapas', e.id, { status: 'feito' })}>Feito ✓</Botao>
+          {e.status === 'a_fazer' && <Botao onClick={() => salvar('etapas', e, { status: 'fazendo' })}>Comecei</Botao>}
+          <Botao onClick={() => salvar('etapas', e, { status: 'feito' })}>Feito ✓</Botao>
         </div>
       )}
     </Linha>
@@ -126,19 +128,18 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
       )}
 
       {minhasEntregas.length > 0 && (
-        <Grupo cor="rosa" titulo="Minhas entregas" contador={minhasEntregas.length}>
+        <Grupo titulo="Minhas entregas" contador={minhasEntregas.length}>
           {minhasEntregas.map((e) => linhaEntrega(e, false))}
         </Grupo>
       )}
       {minhasEtapas.length > 0 && (
-        <Grupo cor="ambar" titulo="Minhas etapas" contador={minhasEtapas.length}>
+        <Grupo titulo="Minhas etapas" contador={minhasEtapas.length}>
           {minhasEtapas.map((e) => linhaEtapa(e, false))}
         </Grupo>
       )}
 
       {semDonoEntregas.length + semDonoEtapas.length > 0 && (
         <Grupo
-          cor="cinza"
           titulo="Sem dono"
           contador={semDonoEntregas.length + semDonoEtapas.length}
           dica="Ninguém pegou ainda. Clique em “Eu faço” no que for seu."
@@ -155,17 +156,15 @@ function Grupo({
   titulo,
   contador,
   dica,
-  cor,
   children
 }: {
   titulo: string
   contador: number
   dica?: string
-  cor: CorSecao
-  children: React.ReactNode
+    children: React.ReactNode
 }) {
   return (
-    <Secao titulo={titulo} detalhe={contador} dica={dica} cor={cor} className="mb-8">
+    <Secao titulo={titulo} detalhe={contador} dica={dica} className="mb-8">
       {children}
     </Secao>
   )

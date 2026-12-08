@@ -5,6 +5,7 @@ import { escrever, useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import { Botao, Mensagem, PilulaTipo, Secao, Seletor, quando } from './ui'
 import { ModalEscolherPasta } from './Discos'
+import { descrever, useHistorico } from './historico'
 
 /** Problemas de backup de um projeto, a partir das cópias. */
 export function problemasDasCopias(copias: Copia[]): string[] {
@@ -35,8 +36,10 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
   if (['entregue', 'arquivado'].includes(projeto.status) && !copias.some((c) => c.presente && c.papel === 'arquivo' && c.estado === 'completo'))
     problemas.unshift('Projeto entregue, mas ainda sem cópia de arquivo completa num HD.')
 
+  const h = useHistorico()
   async function salvar(id: string, campos: Partial<Copia>) {
-    setErro(await escrever(supabase.from('copias').update(campos).eq('id', id)))
+    const disco = s.discos.find((d) => d.id === copias.find((c) => c.id === id)?.disco_id)
+    setErro(await h.editar('copias', id, campos, descrever(campos, `${projeto.nome} em ${disco?.nome ?? 'disco'}`)))
     s.recarregarCopias()
   }
 
@@ -53,7 +56,6 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
         </div>
       )}
       <Secao
-        cor="teal"
         className={problemas.length > 0 || erro ? 'mt-2' : 'mt-8'}
         titulo="Onde está"
         detalhe={`${copias.filter((c) => c.presente).length} ${copias.length === 1 ? 'cópia' : 'cópias'}`}
@@ -69,53 +71,50 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
           const conectado = disco ? !!s.volumeDoDisco(disco.id) : false
           const medindoAgora = s.medindo?.copiaId === c.id
           return (
-            <div key={c.id} className={`flex items-center gap-3 px-4 py-2.5 ${c.presente ? '' : 'opacity-50'}`}>
-              {disco && <PilulaTipo tipo={disco.tipo} />}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-medium">
-                  {disco?.nome ?? '…'}
-                  {conectado && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" title="Conectado agora" />}
-                  {!c.presente && <span className="text-[11px] font-normal text-red-300">pasta não encontrada</span>}
-                </div>
-                <div className="truncate font-mono text-[11px] text-apagado">{c.caminho_relativo}</div>
+            <div key={c.id} className={`px-4 py-2.5 ${c.presente ? '' : 'opacity-50'}`}>
+              <div className="flex items-center gap-2">
+                {disco && <PilulaTipo tipo={disco.tipo} />}
+                <span className="truncate font-medium">{disco?.nome ?? '…'}</span>
+                {conectado && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" title="Conectado agora" />}
+                {!c.presente && <span className="shrink-0 text-[11px] text-red-300">pasta não encontrada</span>}
+                <div className="flex-1" />
+                <Seletor<PapelCopia>
+                  valor={c.papel}
+                  opcoes={[
+                    { id: 'trabalho', nome: 'Trabalho' },
+                    { id: 'arquivo', nome: 'Arquivo' }
+                  ]}
+                  aoMudar={(v) => v && salvar(c.id, { papel: v })}
+                  className="text-[12px]"
+                />
+                <Seletor<EstadoCopia>
+                  valor={c.estado}
+                  opcoes={[
+                    { id: 'bruto', nome: 'Só bruto' },
+                    { id: 'completo', nome: 'Completa' }
+                  ]}
+                  aoMudar={(v) => v && salvar(c.id, { estado: v })}
+                  className={`text-[12px] ${c.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
+                />
+                <label className="flex shrink-0 items-center gap-1 text-[12px] text-suave" title="Marque se esta pasta tem só uma parte do projeto">
+                  <input type="checkbox" checked={c.parcial} onChange={(e) => salvar(c.id, { parcial: e.target.checked })} />
+                  parte
+                </label>
               </div>
-              <Seletor<PapelCopia>
-                valor={c.papel}
-                opcoes={[
-                  { id: 'trabalho', nome: 'Trabalho' },
-                  { id: 'arquivo', nome: 'Arquivo' }
-                ]}
-                aoMudar={(v) => v && salvar(c.id, { papel: v })}
-                className="text-[12px]"
-              />
-              <Seletor<EstadoCopia>
-                valor={c.estado}
-                opcoes={[
-                  { id: 'bruto', nome: 'Só bruto' },
-                  { id: 'completo', nome: 'Completa' }
-                ]}
-                aoMudar={(v) => v && salvar(c.id, { estado: v })}
-                className={`text-[12px] ${c.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
-              />
-              <label className="flex items-center gap-1 text-[12px] text-suave" title="Marque se esta pasta tem só uma parte do projeto">
-                <input type="checkbox" checked={c.parcial} onChange={(e) => salvar(c.id, { parcial: e.target.checked })} />
-                parte
-              </label>
-              <div className="w-32 text-right text-[12px]">
+              <div className="mt-1 flex items-center gap-3 text-[11px] text-apagado">
+                <span className="min-w-0 flex-1 truncate font-mono" title={c.caminho_relativo}>
+                  {c.caminho_relativo}
+                </span>
                 {medindoAgora ? (
-                  <span className="text-destaque">conferindo…</span>
+                  <span className="shrink-0 text-destaque">conferindo…</span>
                 ) : (
-                  <>
-                    <div className="text-suave">{tamanhoLegivel(c.tamanho_bytes)}</div>
-                    <div className="text-apagado">
-                      {c.qtd_arquivos !== null ? `${c.qtd_arquivos.toLocaleString('pt-BR')} arq.` : 'não medido'}
-                    </div>
-                  </>
+                  <span className="shrink-0 whitespace-nowrap">
+                    <span className="text-suave">{tamanhoLegivel(c.tamanho_bytes)}</span>
+                    {c.qtd_arquivos !== null && ` · ${c.qtd_arquivos.toLocaleString('pt-BR')} arquivos`}
+                    {' · '}conferido {quando(c.verificado_em)}
+                    {c.verificado_por && ` por ${porId.get(c.verificado_por)?.nome.split(' ')[0] ?? '?'}`}
+                  </span>
                 )}
-              </div>
-              <div className="w-28 text-right text-[11px] text-apagado" title="Última conferência de tamanho">
-                conferido {quando(c.verificado_em)}
-                {c.verificado_por && <div>{porId.get(c.verificado_por)?.nome}</div>}
               </div>
             </div>
           )

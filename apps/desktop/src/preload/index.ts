@@ -35,6 +35,11 @@ const api = {
   plataforma: process.platform,
   versao: (): Promise<string> => ipcRenderer.invoke('app:versao'),
   sair: (): Promise<void> => ipcRenderer.invoke('app:sair'),
+  aoComandoEditar: (callback: (comando: 'desfazer' | 'refazer') => void): (() => void) => {
+    const ouvinte = (_evento: unknown, comando: 'desfazer' | 'refazer'): void => callback(comando)
+    ipcRenderer.on('editar:comando', ouvinte)
+    return () => ipcRenderer.removeListener('editar:comando', ouvinte)
+  },
   atualizacao: {
     estadoAtual: (): Promise<EstadoAtualizacao> => ipcRenderer.invoke('atualizacao:estado-atual'),
     verificar: (): Promise<EstadoAtualizacao> => ipcRenderer.invoke('atualizacao:verificar'),

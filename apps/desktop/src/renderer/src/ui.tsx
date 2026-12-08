@@ -102,7 +102,17 @@ const CORES_AVATAR = [
 ]
 
 /** Iniciais para o avatar, com uma cor fixa por pessoa. */
-export function Avatar({ nome, tamanho = 24 }: { nome: string; tamanho?: number }) {
+export function Avatar({ nome, foto, tamanho = 24 }: { nome: string; foto?: string | null; tamanho?: number }) {
+  if (foto)
+    return (
+      <img
+        src={foto}
+        alt=""
+        draggable={false}
+        className="shrink-0 rounded-full object-cover"
+        style={{ width: tamanho, height: tamanho }}
+      />
+    )
   const iniciais = nome
     .split(/\s+/)
     .filter(Boolean)
@@ -121,22 +131,9 @@ export function Avatar({ nome, tamanho = 24 }: { nome: string; tamanho?: number 
   )
 }
 
-/** Cores de seção: a faixa ao lado do título e um leve tom no cabeçalho. */
-export const COR_SECAO = {
-  azul: { barra: 'bg-sky-400', fundo: 'bg-sky-500/[0.06]', borda: 'border-sky-500/20' },
-  violeta: { barra: 'bg-violet-400', fundo: 'bg-violet-500/[0.06]', borda: 'border-violet-500/20' },
-  verde: { barra: 'bg-emerald-400', fundo: 'bg-emerald-500/[0.06]', borda: 'border-emerald-500/20' },
-  ambar: { barra: 'bg-amber-400', fundo: 'bg-amber-500/[0.06]', borda: 'border-amber-500/20' },
-  rosa: { barra: 'bg-rose-400', fundo: 'bg-rose-500/[0.06]', borda: 'border-rose-500/20' },
-  teal: { barra: 'bg-teal-400', fundo: 'bg-teal-500/[0.06]', borda: 'border-teal-500/20' },
-  cinza: { barra: 'bg-zinc-500', fundo: 'bg-zinc-500/[0.06]', borda: 'border-borda' }
-}
-export type CorSecao = keyof typeof COR_SECAO
-
 /** Bloco com cabeçalho colorido: título, detalhe, ações à direita e o conteúdo em lista. */
 export function Secao({
   titulo,
-  cor,
   detalhe,
   dica,
   acoes,
@@ -144,19 +141,16 @@ export function Secao({
   className = 'mb-6'
 }: {
   titulo: ReactNode
-  cor: CorSecao
   detalhe?: ReactNode
   dica?: ReactNode
   acoes?: ReactNode
   children: ReactNode
   className?: string
 }) {
-  const c = COR_SECAO[cor]
   return (
-    <section className={`overflow-hidden rounded-lg border ${c.borda} bg-painel ${className}`}>
-      <div className={`flex items-center gap-2 border-b ${c.borda} ${c.fundo} px-4 py-2.5`}>
-        <span className={`h-3.5 w-1 shrink-0 rounded-full ${c.barra}`} />
-        <h2 className="font-semibold">{titulo}</h2>
+    <section className={`overflow-hidden rounded-lg border border-borda bg-painel ${className}`}>
+      <div className="flex min-h-11 items-center gap-2 border-b border-borda bg-elevado/40 px-4 py-2">
+        <h2 className="shrink-0 font-semibold">{titulo}</h2>
         {detalhe !== undefined && <span className="text-apagado">{detalhe}</span>}
         {dica && <span className="ml-1 truncate text-[12px] text-apagado">{dica}</span>}
         <div className="flex-1" />
@@ -250,7 +244,17 @@ export const COR_STATUS: Record<StatusProjeto | StatusEtapa | StatusEntrega, str
 
 /** Classes para um seletor de status pintado com a cor do status. */
 export function classeStatus(status: keyof typeof COR_STATUS): string {
-  return `${COR_STATUS[status]} font-medium`
+  return COR_STATUS[status]
+}
+
+/** Cor da faixinha de status do projeto (listas de projetos e discos). */
+export const BARRA_STATUS: Record<string, string> = {
+  planejamento: 'bg-sky-400',
+  producao: 'bg-amber-400',
+  pos: 'bg-orange-400',
+  entregue: 'bg-emerald-400',
+  arquivado: 'bg-zinc-500',
+  cancelado: 'bg-zinc-700'
 }
 
 export function Pilula({ status, children }: { status: keyof typeof COR_STATUS; children: ReactNode }) {
@@ -272,10 +276,10 @@ export function corPrazo(dias: number | null): string {
 // ---------------------------------------------------------------------
 // Fase 3
 // ---------------------------------------------------------------------
-export function PilulaTipo({ tipo }: { tipo: 'HD' | 'SSD' }) {
+export function PilulaTipo({ tipo, mini }: { tipo: 'HD' | 'SSD'; mini?: boolean }) {
   return (
     <span
-      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${
+      className={`inline-block shrink-0 rounded font-semibold tracking-wide ${mini ? 'px-1 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'} ${
         tipo === 'SSD' ? 'bg-teal-500/15 text-teal-300' : 'bg-amber-500/15 text-amber-300'
       }`}
     >

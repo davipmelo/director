@@ -7,6 +7,7 @@ import {
   traduzirErro,
   type Disco,
   type EstadoCopia,
+  type Modelo,
   type PapelCopia,
   type PastaEncontrada,
   type StatusDisco,
@@ -18,7 +19,10 @@ import { supabase } from './supabase'
 import { escrever, useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
-import { BarraEspaco, Botao, Mensagem, Modal, PilulaTipo, Seletor, quando } from './ui'
+import { BARRA_STATUS, BarraEspaco, Botao, Mensagem, Modal, PilulaTipo, Secao, Seletor, quando } from './ui'
+import { descrever, useHistorico } from './historico'
+import { EscolherTipos } from './Tipos'
+import { criarEtapasDoModelo } from './Modelos'
 import { Rotulo, classeInput } from './Projetos'
 
 // =====================================================================
@@ -27,23 +31,28 @@ import { Rotulo, classeInput } from './Projetos'
 export function Discos({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) => void }) {
   const [aberto, setAberto] = useState<string | null>(null)
   if (aberto) return <DetalheDisco id={aberto} aoVoltar={() => setAberto(null)} aoAbrirProjeto={aoAbrirProjeto} />
-  return <ListaDiscos aoAbrir={setAberto} />
+  return <ListaDiscos aoAbrir={setAberto} aoAbrirProjeto={aoAbrirProjeto} />
 }
 
-function ListaDiscos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
+function ListaDiscos({ aoAbrir, aoAbrirProjeto }: { aoAbrir: (id: string) => void; aoAbrirProjeto: (id: string) => void }) {
   const s = useSincronizacao()
-  const { porId } = useEquipe()
   const [registrando, setRegistrando] = useState<VolumeExterno | null>(null)
+  const [busca, setBusca] = useState('')
+
+  const { dados: projetos } = useConsulta<ProjetoResumo[]>(
+    () => supabase.from('projetos').select('id,nome,status,cliente:clientes(nome)'),
+    [],
+    ['projetos', 'clientes']
+  )
+  const projetoPorId = useMemo(() => new Map((projetos ?? []).map((p) => [p.id, p])), [projetos])
 
   const conectadosNovos = s.volumes.filter(
     (v) => !s.ignorados.includes(v.uuid) && (!v.identificacao || !s.discos.some((d) => d.id === v.identificacao!.id))
   )
-  const contagem = (discoId: string) => s.copias.filter((c) => c.disco_id === discoId && c.presente).length
-
   const grupo = (tipo: TipoDisco) => s.discos.filter((d) => d.tipo === tipo)
 
   return (
-    <div className="mx-auto w-full max-w-5xl p-8">
+    <div className="mx-auto w-full max-w-6xl p-8">
       {!s.disponivel && (
         <div className="mb-6">
           <Mensagem tipo="aviso">Neste computador o Director só mostra os discos. A leitura dos discos acontece nos Macs.</Mensagem>
@@ -69,7 +78,7 @@ function ListaDiscos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
                   <Botao principal onClick={() => setRegistrando(v)}>
                     {v.identificacao ? 'Cadastrar' : 'Registrar disco'}
                   </Botao>
-                  <Botao onClick={() => s.ignorar(v.uuid)}>Não é da produtora</Botao>
+                  <Botao onClick={() => s.ignorar(v.uuid, v.nome)}>Não é da produtora</Botao>
                 </div>
               </div>
             ))}
@@ -77,10 +86,18 @@ function ListaDiscos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
         </section>
       )}
 
-      {s.discos.length === 0 && (
+      {s.discos.length === 0 ? (
         <div className="rounded-lg border border-borda bg-painel p-8 text-center text-suave">
           Nenhum disco registrado ainda. Conecte um HD ou SSD da produtora neste Mac.
         </div>
+      ) : (
+        <input
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Procurar projeto nos discos…"
+          spellCheck={false}
+          className={`${classeInput} mb-6 max-w-sm`}
+        />
       )}
 
       {(['SSD', 'HD'] as TipoDisco[]).map((tipo) =>
@@ -89,66 +106,151 @@ function ListaDiscos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
             <Titulo cor={tipo === 'SSD' ? 'bg-teal-400' : 'bg-amber-400'}>
               {tipo === 'SSD' ? 'SSDs' : 'HDs'} <span className="font-normal text-apagado">{grupo(tipo).length}</span>
             </Titulo>
-            <div className="overflow-hidden rounded-lg border border-borda bg-painel">
-              {grupo(tipo).map((d) => {
-                const conectado = !!s.volumeDoDisco(d.id)
-                const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome : null
-                const lotando = d.capacidade_bytes && d.livre_bytes !== null && d.livre_bytes / d.capacidade_bytes < LIMITE_LIVRE
-                return (
-                  <button
-                    key={d.id}
-                    onClick={() => aoAbrir(d.id)}
-                    className={`flex w-full items-center gap-4 border-b border-borda/60 px-4 py-3 text-left last:border-0 hover:bg-elevado/50 ${
-                      d.status !== 'ativo' ? 'opacity-50' : ''
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${conectado ? 'bg-emerald-400' : 'bg-borda'}`}
-                      title={conectado ? 'Conectado neste Mac' : 'Não conectado aqui'}
-                    />
-                    <div className="w-56 min-w-0">
-                      <div className="flex items-center gap-2 font-medium">
-                        {d.nome}
-                        {d.status === 'defeito' && <span className="text-[11px] text-red-300">com defeito</span>}
-                        {d.status === 'inativo' && <span className="text-[11px] text-apagado">inativo</span>}
-                      </div>
-                      <div className="truncate text-[12px] text-apagado">{d.finalidade || d.marca || '—'}</div>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <BarraEspaco capacidade={d.capacidade_bytes} livre={d.livre_bytes} />
-                      <div className={`mt-1 text-[12px] ${lotando ? 'text-red-300' : 'text-suave'}`}>
-                        {d.capacidade_bytes
-                          ? `${tamanhoLegivel(d.livre_bytes)} livres de ${tamanhoLegivel(d.capacidade_bytes)}`
-                          : 'Espaço ainda não lido'}
-                        {lotando && ' · lotando'}
-                      </div>
-                    </div>
-                    <div className="w-24 text-right">
-                      <div>{contagem(d.id)}</div>
-                      <div className="text-[12px] text-apagado">projetos</div>
-                    </div>
-                    <div className="w-44 text-right text-[12px] text-apagado">
-                      {conectado ? (
-                        <span className="text-emerald-300">conectado agora</span>
-                      ) : (
-                        <>
-                          visto {quando(d.ultimo_scan_em)}
-                          {quem && <div>com {quem}</div>}
-                        </>
-                      )}
-                    </div>
-                  </button>
-                )
-              })}
+            <div className="flex flex-col gap-3">
+              {grupo(tipo).map((d) => (
+                <CartaoDisco
+                  key={d.id}
+                  disco={d}
+                  busca={busca}
+                  projetoPorId={projetoPorId}
+                  aoAbrir={() => aoAbrir(d.id)}
+                  aoAbrirProjeto={aoAbrirProjeto}
+                />
+              ))}
             </div>
           </section>
         ) : null
+      )}
+
+      {s.ignoradosComNome.length > 0 && (
+        <details className="mt-4 text-[12px] text-apagado">
+          <summary className="cursor-pointer hover:text-suave">
+            Discos marcados como “não é da produtora” neste Mac ({s.ignoradosComNome.length})
+          </summary>
+          <div className="mt-2 overflow-hidden rounded-lg border border-borda bg-painel">
+            {s.ignoradosComNome.map((x) => (
+              <div key={x.uuid} className="flex items-center gap-3 border-b border-borda/60 px-4 py-2 last:border-0">
+                <span className="flex-1 text-suave">{x.nome}</span>
+                <Botao onClick={() => s.deixarDeIgnorar(x.uuid)}>Voltar a mostrar</Botao>
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       {registrando && <ModalRegistrar volume={registrando} aoFechar={() => setRegistrando(null)} />}
     </div>
   )
 }
+
+const MOSTRAR_POR_DISCO = 8
+
+/** Um disco com espaço e os projetos que ele guarda, já visíveis. */
+function CartaoDisco({
+  disco: d,
+  busca,
+  projetoPorId,
+  aoAbrir,
+  aoAbrirProjeto
+}: {
+  disco: Disco
+  busca: string
+  projetoPorId: Map<string, ProjetoResumo>
+  aoAbrir: () => void
+  aoAbrirProjeto: (id: string) => void
+}) {
+  const s = useSincronizacao()
+  const { porId } = useEquipe()
+  const [tudo, setTudo] = useState(false)
+  const conectado = !!s.volumeDoDisco(d.id)
+  const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome : null
+  const lotando = d.capacidade_bytes && d.livre_bytes !== null && d.livre_bytes / d.capacidade_bytes < LIMITE_LIVRE
+  const termo = busca.trim().toLowerCase()
+  const copias = s.copias
+    .filter((c) => c.disco_id === d.id && c.presente)
+    .map((c) => ({ c, p: projetoPorId.get(c.projeto_id) }))
+    .filter(({ p }) => !termo || `${p?.cliente?.nome ?? ''} ${p?.nome ?? ''}`.toLowerCase().includes(termo))
+    .sort((a, b) => (a.p?.cliente?.nome ?? '').localeCompare(b.p?.cliente?.nome ?? '') || (a.p?.nome ?? '').localeCompare(b.p?.nome ?? ''))
+  const total = s.copias.filter((c) => c.disco_id === d.id && c.presente).length
+  if (termo && copias.length === 0) return null
+  const mostradas = tudo || termo ? copias : copias.slice(0, MOSTRAR_POR_DISCO)
+
+  return (
+    <div className={`overflow-hidden rounded-lg border border-borda bg-painel ${d.status !== 'ativo' ? 'opacity-60' : ''}`}>
+      <button onClick={aoAbrir} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-elevado/50">
+        <span
+          className={`h-2 w-2 shrink-0 rounded-full ${conectado ? 'bg-emerald-400' : 'bg-borda'}`}
+          title={conectado ? 'Conectado neste Mac' : 'Não conectado aqui'}
+        />
+        <div className="w-52 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 font-semibold">
+            <span className="truncate">{d.nome}</span>
+            {d.status === 'defeito' && <span className="shrink-0 text-[11px] font-normal text-red-300">com defeito</span>}
+            {d.status === 'inativo' && <span className="shrink-0 text-[11px] font-normal text-apagado">inativo</span>}
+          </div>
+          <div className="truncate text-[12px] text-apagado">{d.finalidade || d.marca || '—'}</div>
+        </div>
+        <div className="min-w-0 flex-1">
+          <BarraEspaco capacidade={d.capacidade_bytes} livre={d.livre_bytes} />
+          <div className={`mt-1 truncate text-[12px] ${lotando ? 'text-red-300' : 'text-suave'}`}>
+            {d.capacidade_bytes
+              ? `${tamanhoLegivel(d.livre_bytes)} livres de ${tamanhoLegivel(d.capacidade_bytes)}`
+              : 'Espaço ainda não lido'}
+            {lotando && ' · lotando'}
+          </div>
+        </div>
+        <div className="w-28 shrink-0 text-right text-[12px] whitespace-nowrap text-suave">
+          {total} {total === 1 ? 'projeto' : 'projetos'}
+        </div>
+        <div className="w-40 shrink-0 text-right text-[12px] whitespace-nowrap text-apagado">
+          {conectado ? (
+            <span className="text-emerald-300">conectado agora</span>
+          ) : (
+            <>visto {quando(d.ultimo_scan_em)}{quem && ` · ${quem.split(' ')[0]}`}</>
+          )}
+        </div>
+        <span className="shrink-0 text-apagado">›</span>
+      </button>
+
+      {mostradas.length > 0 && (
+        <div className="grid grid-cols-2 gap-x-6 border-t border-borda/70 bg-fundo/40 px-4 py-2">
+          {mostradas.map(({ c, p }) => (
+            <button
+              key={c.id}
+              onClick={() => aoAbrirProjeto(c.projeto_id)}
+              className="group flex min-w-0 items-center gap-2 rounded px-1 py-1 text-left hover:bg-elevado/60"
+              title={c.caminho_relativo}
+            >
+              <span className={`h-3 w-1 shrink-0 rounded-full ${p ? BARRA_STATUS[p.status] : 'bg-borda'}`} />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="text-apagado">{p?.cliente?.nome} · </span>
+                <span className="group-hover:text-texto">{p?.nome ?? '…'}</span>
+              </span>
+              <span className={`shrink-0 text-[11px] ${c.estado === 'completo' ? 'text-emerald-300/80' : 'text-amber-300/80'}`}>
+                {c.estado === 'completo' ? 'completa' : 'só bruto'}
+              </span>
+              <span className="w-16 shrink-0 text-right text-[11px] text-apagado">{tamanhoLegivel(c.tamanho_bytes)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!termo && copias.length > MOSTRAR_POR_DISCO && (
+        <button
+          onClick={() => setTudo(!tudo)}
+          className="w-full border-t border-borda/70 px-4 py-1.5 text-left text-[12px] text-suave hover:bg-elevado/50 hover:text-texto"
+        >
+          {tudo ? 'Mostrar menos' : `Ver todos os ${copias.length} projetos`}
+        </button>
+      )}
+      {total === 0 && (
+        <div className="border-t border-borda/70 px-4 py-2 text-[12px] text-apagado">
+          Nenhuma pasta vinculada ainda.{conectado ? ' Abra o disco para vincular.' : ''}
+        </div>
+      )}
+    </div>
+  )
+}
+
 
 function Titulo({ cor, children }: { cor: string; children: ReactNode }) {
   return (
@@ -229,7 +331,7 @@ function ModalRegistrar({ volume, aoFechar }: { volume: VolumeExterno; aoFechar:
           <Rotulo texto="Nome (o da etiqueta)">
             <input value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} spellCheck={false} />
           </Rotulo>
-          <Rotulo texto="Tipo">
+          <Rotulo texto="Tipo" grupo>
             <div className="flex gap-1">
               {(['SSD', 'HD'] as TipoDisco[]).map((t) => (
                 <button
@@ -252,7 +354,7 @@ function ModalRegistrar({ volume, aoFechar }: { volume: VolumeExterno; aoFechar:
           <Rotulo texto="Finalidade (opcional)">
             <input value={finalidade} onChange={(e) => setFinalidade(e.target.value)} placeholder="ex.: backup inicial" className={classeInput} spellCheck={false} />
           </Rotulo>
-          <Rotulo texto="Dono (opcional)">
+          <Rotulo texto="Responsável (opcional)">
             <Seletor valor={dono} opcoes={pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))} aoMudar={setDono} vazio="—" className="py-1.5" />
           </Rotulo>
         </div>
@@ -300,6 +402,7 @@ function DetalheDisco({
   const [vinculando, setVinculando] = useState<PastaEncontrada | null>(null)
   const [todas, setTodas] = useState(false)
   const [busca, setBusca] = useState('')
+  const h = useHistorico()
 
   const { dados: projetos } = useConsulta<ProjetoResumo[]>(
     () => supabase.from('projetos').select('id,nome,status,cliente:clientes(nome)'),
@@ -317,7 +420,7 @@ function DetalheDisco({
 
   if (!disco) return null
   const salvar = async (campos: Partial<Disco>) => {
-    setErro(await escrever(supabase.from('discos').update(campos).eq('id', id)))
+    setErro(await h.editar('discos', id, campos, descrever(campos, disco.nome)))
     s.recarregarDiscos()
   }
   const quem = disco.ultimo_scan_por ? porId.get(disco.ultimo_scan_por)?.nome : null
@@ -361,7 +464,7 @@ function DetalheDisco({
           <CampoTexto valor={disco.marca} aoSalvar={(v) => salvar({ marca: v })} />
           <span className="text-suave">Finalidade</span>
           <CampoTexto valor={disco.finalidade} aoSalvar={(v) => salvar({ finalidade: v })} />
-          <span className="text-suave">Dono</span>
+          <span className="text-suave">Responsável</span>
           <Seletor
             valor={disco.dono_id}
             opcoes={pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))}
@@ -388,10 +491,7 @@ function DetalheDisco({
       {erro && <div className="mb-4"><Mensagem tipo="erro">{erro}</Mensagem></div>}
       <StatusMedicao />
 
-      <h2 className="mb-2 font-medium">
-        Projetos neste disco <span className="font-normal text-apagado">{copias.filter((c) => c.presente).length}</span>
-      </h2>
-      <div className="mb-8 overflow-hidden rounded-lg border border-borda bg-painel">
+      <Secao titulo="Projetos neste disco" detalhe={copias.filter((c) => c.presente).length} className="mb-8">
         {copias.length === 0 && (
           <div className="p-4 text-suave">
             Nenhuma pasta vinculada ainda.{volume ? ' Vincule as pastas de projeto aí embaixo.' : ' Conecte o disco para vincular pastas.'}
@@ -402,7 +502,7 @@ function DetalheDisco({
           .map((c) => {
             const p = projetoPorId.get(c.projeto_id)
             return (
-              <div key={c.id} className={`flex items-center gap-4 border-b border-borda/60 px-4 py-2.5 last:border-0 ${c.presente ? '' : 'opacity-50'}`}>
+              <div key={c.id} className={`flex items-center gap-4 px-4 py-2.5 ${c.presente ? '' : 'opacity-50'}`}>
                 <div className="min-w-0 flex-1">
                   <button onClick={() => aoAbrirProjeto(c.projeto_id)} className="truncate text-left font-medium hover:text-destaque">
                     {p ? `${p.cliente?.nome ?? ''} · ${p.nome}` : '…'}
@@ -416,13 +516,13 @@ function DetalheDisco({
                   {c.parcial && ' (parte)'}
                 </span>
                 <span className="w-24 text-right text-[12px] text-suave">{tamanhoLegivel(c.tamanho_bytes)}</span>
-                <span className="w-28 text-right text-[12px] text-apagado">
+                <span className="w-28 text-right text-[12px] whitespace-nowrap text-apagado">
                   {c.qtd_arquivos !== null ? `${c.qtd_arquivos.toLocaleString('pt-BR')} arquivos` : '—'}
                 </span>
               </div>
             )
           })}
-      </div>
+      </Secao>
 
       {volume && (
         <>
@@ -442,7 +542,7 @@ function DetalheDisco({
           <p className="mb-3 text-[12px] text-apagado">
             {todas
               ? 'Todas as pastas até 4 níveis de profundidade que ainda não estão ligadas a um projeto.'
-              : 'Pastas com nome no padrão "AAAA_MM_DD - Cliente - Projeto". Use "Ver todas as pastas" para vincular uma pasta fora do padrão.'}
+              : 'Pastas com pelo menos 2 subpastas numeradas (ex.: "00 - Finalizados", "01-Projeto") ou com nome no padrão "AAAA_MM_DD - Cliente - Projeto". Use "Ver todas as pastas" para vincular uma pasta fora disso.'}
           </p>
           <div className="max-h-[420px] overflow-auto rounded-lg border border-borda bg-painel">
             {naoVinculadas.length === 0 && <div className="p-4 text-suave">Nada por aqui.</div>}
@@ -531,6 +631,14 @@ export function ModalVincular({
   const [nome, setNome] = useState(lido.projeto)
   const [data, setData] = useState(lido.data ?? '')
   const [status, setStatus] = useState<StatusProjeto>('pos')
+  const { tipos: todosTipos } = useEquipe()
+  const h = useHistorico()
+  const [tipos, setTipos] = useState<string[]>(() => {
+    const video = todosTipos.find((t) => t.nome.toLowerCase().startsWith('v'))
+    return video ? [video.id] : []
+  })
+  const [modeloId, setModeloId] = useState<string | null>(null)
+  const { dados: modelos } = useConsulta<Modelo[]>(() => supabase.from('modelos').select('*').order('nome'), [], [])
   const [papel, setPapel] = useState<PapelCopia>(disco.tipo === 'SSD' ? 'trabalho' : 'arquivo')
   const [estado, setEstado] = useState<EstadoCopia>('bruto')
   const [parcial, setParcial] = useState(false)
@@ -560,19 +668,22 @@ export function ModalVincular({
       let nomeProjeto = projetoFixo?.nome ?? projetos?.find((p) => p.id === projetoId)?.nome ?? ''
       if (modo === 'novo') {
         if (!cliente.trim() || !nome.trim()) throw new Error('Preencha cliente e nome do projeto.')
-        let clienteId = clientes?.find((c) => c.nome.toLowerCase() === cliente.trim().toLowerCase())?.id
-        if (!clienteId) {
-          const r = await supabase.from('clientes').insert({ nome: cliente.trim() }).select('id').single()
-          if (r.error) throw r.error
-          clienteId = r.data.id
-        }
-        const r = await supabase
-          .from('projetos')
-          .insert({ cliente_id: clienteId, nome: nome.trim(), gravacao_inicio: data || null, status, tipos: ['video'] })
-          .select('id')
-          .single()
-        if (r.error) throw r.error
-        id = r.data.id
+        // Criar o projeto pode ser desfeito com ⌘Z (o vínculo com a pasta, não).
+        const falha = await h.fazer(`projeto “${nome.trim()}” criado`, async (e) => {
+          let clienteId = clientes?.find((c) => c.nome.toLowerCase() === cliente.trim().toLowerCase())?.id
+          if (!clienteId) clienteId = (await e.criar<{ id: string }>('clientes', { nome: cliente.trim() }))[0].id
+          const [novo] = await e.criar<{ id: string }>('projetos', {
+            cliente_id: clienteId,
+            nome: nome.trim(),
+            gravacao_inicio: data || null,
+            status,
+            tipos
+          })
+          id = novo.id
+          const modelo = modelos?.find((m) => m.id === modeloId)
+          if (modelo) await criarEtapasDoModelo(e, novo.id, modelo, 0)
+        })
+        if (falha) throw new Error(falha)
         nomeProjeto = nome.trim()
       }
       if (!id) throw new Error('Escolha um projeto.')
@@ -671,6 +782,22 @@ export function ModalVincular({
                 className="py-1.5"
               />
             </Rotulo>
+            <div className="col-span-2">
+              <Rotulo texto="Tipo de trabalho" grupo>
+                <EscolherTipos valor={tipos} aoMudar={setTipos} />
+              </Rotulo>
+            </div>
+            <div className="col-span-2">
+              <Rotulo texto="Etapas a partir do modelo">
+                <Seletor
+                  valor={modeloId}
+                  opcoes={(modelos ?? []).map((m) => ({ id: m.id, nome: `${m.nome} (${m.etapas.length} etapas)` }))}
+                  aoMudar={setModeloId}
+                  vazio="Nenhum (dá para aplicar depois)"
+                  className="w-full py-1.5"
+                />
+              </Rotulo>
+            </div>
           </div>
         )}
 
@@ -697,7 +824,7 @@ export function ModalVincular({
               className="py-1.5"
             />
           </Rotulo>
-          <Rotulo texto="Projeto dividido?">
+          <Rotulo texto="Projeto dividido?" grupo>
             <label className="flex items-center gap-2 py-1.5 text-suave">
               <input type="checkbox" checked={parcial} onChange={(e) => setParcial(e.target.checked)} />
               É só uma parte

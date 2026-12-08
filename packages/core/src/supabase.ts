@@ -13,6 +13,7 @@ export type Profile = {
   papel: Papel
   ativo: boolean
   criado_em: string
+  foto: string | null
 }
 
 export type Convite = {

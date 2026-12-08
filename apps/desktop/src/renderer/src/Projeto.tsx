@@ -3,7 +3,6 @@ import {
   STATUS_ENTREGA,
   STATUS_ETAPA,
   STATUS_PROJETO,
-  TIPOS_TRABALHO,
   dataLocal,
   diasAte,
   nomeDePasta,
@@ -16,8 +15,7 @@ import {
   type Referencia,
   type StatusEntrega,
   type StatusEtapa,
-  type StatusProjeto,
-  type TipoTrabalho
+  type StatusProjeto
 } from '@director/core'
 import { supabase } from './supabase'
 import { escrever, useConsulta, useEquipe } from './dados'
@@ -25,6 +23,9 @@ import { useSessao } from './Sessao'
 import { Avatar, Botao, Mensagem, Pilula, Secao, Seletor, corPrazo, classeStatus } from './ui'
 import { classeInput } from './Projetos'
 import { Copias } from './Copias'
+import { descrever, useHistorico } from './historico'
+import { EscolherTipos } from './Tipos'
+import { AplicarModelo } from './Modelos'
 
 const campo = classeInput.replace('w-full ', '')
 
@@ -38,6 +39,7 @@ type ProjetoCompleto = TProjeto & {
 /** Tela de um projeto: cabeçalho, etapas, entregas, referências e mural. */
 export function Projeto({ id, aoVoltar }: { id: string; aoVoltar: () => void }) {
   const { perfil } = useSessao()
+  const h = useHistorico()
   const [erro, setErro] = useState<string | null>(null)
 
   const { dados: p, erro: erroCarga, recarregar } = useConsulta<ProjetoCompleto>(
@@ -56,10 +58,10 @@ export function Projeto({ id, aoVoltar }: { id: string; aoVoltar: () => void }) 
     setErro(falha)
     recarregar()
   }
-  async function salvar(tabela: string, linhaId: string, campos: Record<string, unknown>) {
-    aposEscrever(await escrever(supabase.from(tabela).update(campos).eq('id', linhaId)))
+  async function salvar(tabela: string, linha: { id: string; nome: string }, campos: Record<string, unknown>) {
+    aposEscrever(await h.editar(tabela, linha.id, campos, descrever(campos, linha.nome)))
   }
-  const salvarProjeto = (campos: Partial<TProjeto>) => salvar('projetos', id, campos)
+  const salvarProjeto = (campos: Partial<TProjeto>) => p && salvar('projetos', p, campos)
 
   if (erroCarga)
     return (
@@ -100,8 +102,8 @@ export function Projeto({ id, aoVoltar }: { id: string; aoVoltar: () => void }) 
           )}
 
           <Copias projeto={{ id, nome: p.nome, status: p.status }} />
-          <Etapas projetoId={id} etapas={etapas} salvar={(eid, c) => salvar('etapas', eid, c)} aoErro={aposEscrever} />
-          <Entregas projetoId={id} entregas={entregas} salvar={(eid, c) => salvar('entregas', eid, c)} aoErro={aposEscrever} />
+          <Etapas projetoId={id} etapas={etapas} salvar={(e, c) => salvar('etapas', e, c)} aoErro={aposEscrever} />
+          <Entregas projetoId={id} entregas={entregas} salvar={(e, c) => salvar('entregas', e, c)} aoErro={aposEscrever} />
           <Referencias projetoId={id} referencias={p.referencias} aoErro={aposEscrever} />
 
           {perfil?.papel === 'admin' && (
@@ -163,24 +165,7 @@ function Cabecalho({
         </span>
       </Campo>
       <Campo nome="Tipo">
-        <div className="flex gap-1">
-          {TIPOS_TRABALHO.map((t) => {
-            const marcado = p.tipos.includes(t.id)
-            return (
-              <button
-                key={t.id}
-                onClick={() =>
-                  salvar({ tipos: (marcado ? p.tipos.filter((x) => x !== t.id) : [...p.tipos, t.id]) as TipoTrabalho[] })
-                }
-                className={`rounded border px-2 py-0.5 text-[12px] ${
-                  marcado ? 'border-destaque/60 bg-destaque/15' : 'border-borda text-apagado hover:text-texto'
-                }`}
-              >
-                {t.nome}
-              </button>
-            )
-          })}
-        </div>
+        <EscolherTipos valor={p.tipos} aoMudar={(tipos) => salvar({ tipos })} />
       </Campo>
       <Campo nome="Gravação">
         <div className="flex items-center gap-2">
@@ -249,16 +234,26 @@ function Etapas({
 }: {
   projetoId: string
   etapas: Etapa[]
-  salvar: (id: string, c: Partial<Etapa>) => void
+  salvar: (e: Etapa, c: Partial<Etapa>) => void
   aoErro: (e: string | null) => void
 }) {
+  const h = useHistorico()
+  const [aplicando, setAplicando] = useState(false)
   const feitas = etapas.filter((e) => e.status === 'feito').length
   return (
-    <Secao cor="ambar" className="mt-8" titulo="Etapas" detalhe={etapas.length ? `${feitas} de ${etapas.length}` : undefined}>
+    <Secao
+      className="mt-8"
+      titulo="Etapas"
+      detalhe={etapas.length ? `${feitas} de ${etapas.length}` : undefined}
+      acoes={<Botao onClick={() => setAplicando(true)}>Aplicar modelo…</Botao>}
+    >
+      {etapas.length === 0 && (
+        <div className="px-4 py-3 text-suave">Nenhuma etapa ainda. Use “Aplicar modelo…” ou escreva abaixo.</div>
+      )}
       {etapas.map((e) => (
         <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
           <button
-            onClick={() => salvar(e.id, { status: e.status === 'feito' ? 'a_fazer' : 'feito' })}
+            onClick={() => salvar(e, { status: e.status === 'feito' ? 'a_fazer' : 'feito' })}
             title={e.status === 'feito' ? 'Desmarcar' : 'Marcar como feito'}
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
               e.status === 'feito' ? 'border-emerald-400 bg-emerald-400/20 text-emerald-300' : 'border-apagado hover:border-texto'
@@ -267,12 +262,12 @@ function Etapas({
             {e.status === 'feito' && <span className="text-[10px]">✓</span>}
           </button>
           <div className={`min-w-0 flex-1 ${e.status === 'feito' ? 'text-apagado line-through' : ''}`}>
-            <TextoEditavel valor={e.nome} aoSalvar={(nome) => nome.trim() && salvar(e.id, { nome: nome.trim() })} />
+            <TextoEditavel valor={e.nome} aoSalvar={(nome) => nome.trim() && salvar(e, { nome: nome.trim() })} />
           </div>
           {e.automatica && (
             <span
               className="text-[11px] text-apagado"
-              title="Na fase 3 o Director marca esta etapa sozinho, olhando os discos. Por enquanto, marque à mão."
+              title="O Director marca esta etapa sozinho quando encontra a cópia certa num disco."
             >
               automática
             </span>
@@ -280,27 +275,35 @@ function Etapas({
           <Seletor<StatusEtapa>
             valor={e.status}
             opcoes={STATUS_ETAPA.map((s) => ({ id: s.id, nome: s.nome }))}
-            aoMudar={(v) => v && salvar(e.id, { status: v })}
+            aoMudar={(v) => v && salvar(e, { status: v })}
             className={`text-[12px] ${classeStatus(e.status)}`}
           />
-          <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e.id, { responsavel_id: v })} />
-          <Remover aoRemover={async () => aoErro(await escrever(supabase.from('etapas').delete().eq('id', e.id)))} />
+          <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e, { responsavel_id: v })} />
+          <Remover aoRemover={async () => aoErro(await h.apagar('etapas', e.id, `etapa “${e.nome}” removida`))} />
         </div>
       ))}
       <Adicionar
         placeholder="Nova etapa…"
         aoAdicionar={async (nome) =>
           aoErro(
-            await escrever(
-              supabase.from('etapas').insert({
-                projeto_id: projetoId,
-                nome,
-                ordem: (etapas.at(-1)?.ordem ?? -1) + 1
-              })
+            await h.criar(
+              'etapas',
+              { projeto_id: projetoId, nome, ordem: (etapas.at(-1)?.ordem ?? -1) + 1 },
+              `etapa “${nome}” criada`
             )
           )
         }
       />
+      {aplicando && (
+        <AplicarModelo
+          projetoId={projetoId}
+          proximaOrdem={(etapas.at(-1)?.ordem ?? -1) + 1}
+          aoFechar={(falha) => {
+            setAplicando(false)
+            aoErro(falha)
+          }}
+        />
+      )}
     </Secao>
   )
 }
@@ -316,9 +319,10 @@ function Entregas({
 }: {
   projetoId: string
   entregas: Entrega[]
-  salvar: (id: string, c: Partial<Entrega>) => void
+  salvar: (e: Entrega, c: Partial<Entrega>) => void
   aoErro: (e: string | null) => void
 }) {
+  const h = useHistorico()
   const [nome, setNome] = useState('')
   const [formato, setFormato] = useState('')
   const [prazo, setPrazo] = useState('')
@@ -326,14 +330,16 @@ function Entregas({
   async function adicionar(ev: FormEvent) {
     ev.preventDefault()
     if (!nome.trim()) return
-    const falha = await escrever(
-      supabase.from('entregas').insert({
+    const falha = await h.criar(
+      'entregas',
+      {
         projeto_id: projetoId,
         nome: nome.trim(),
         formato: formato.trim(),
         prazo: prazo || null,
         ordem: (entregas.at(-1)?.ordem ?? -1) + 1
-      })
+      },
+      `entrega “${nome.trim()}” criada`
     )
     aoErro(falha)
     if (!falha) {
@@ -344,20 +350,20 @@ function Entregas({
 
   const aprovadas = entregas.filter((e) => e.status === 'aprovada').length
   return (
-    <Secao cor="rosa" className="mt-8" titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length} aprovadas` : undefined}>
+    <Secao className="mt-8" titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length} aprovadas` : undefined}>
       {entregas.map((e) => (
         <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
           <div className="min-w-0 flex-1">
             <TextoEditavel
               valor={e.nome}
-              aoSalvar={(v) => v.trim() && salvar(e.id, { nome: v.trim() })}
+              aoSalvar={(v) => v.trim() && salvar(e, { nome: v.trim() })}
               className={e.status === 'aprovada' ? 'text-apagado' : ''}
             />
             <div className="flex items-center gap-2 text-[12px] text-apagado">
               <TextoEditavel
                 valor={e.formato}
                 vazio="+ formato/duração"
-                aoSalvar={(v) => salvar(e.id, { formato: v.trim() })}
+                aoSalvar={(v) => salvar(e, { formato: v.trim() })}
               />
               {e.rodadas_alteracao > 0 && (
                 <span className="text-orange-300">
@@ -369,7 +375,7 @@ function Entregas({
           <input
             type="date"
             value={e.prazo ?? ''}
-            onChange={(ev) => salvar(e.id, { prazo: ev.target.value || null })}
+            onChange={(ev) => salvar(e, { prazo: ev.target.value || null })}
             title={e.prazo ? textoPrazo(e.prazo) : 'Sem prazo'}
             className={`rounded-md border border-borda bg-painel px-2 py-0.5 text-[12px] outline-none ${
               e.status !== 'aprovada' ? corPrazo(e.prazo ? diasAte(e.prazo) : null) : 'text-apagado'
@@ -378,11 +384,11 @@ function Entregas({
           <Seletor<StatusEntrega>
             valor={e.status}
             opcoes={STATUS_ENTREGA.map((s) => ({ id: s.id, nome: s.nome }))}
-            aoMudar={(v) => v && salvar(e.id, { status: v })}
+            aoMudar={(v) => v && salvar(e, { status: v })}
             className={`text-[12px] ${classeStatus(e.status)}`}
           />
-          <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e.id, { responsavel_id: v })} />
-          <Remover aoRemover={async () => aoErro(await escrever(supabase.from('entregas').delete().eq('id', e.id)))} />
+          <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e, { responsavel_id: v })} />
+          <Remover aoRemover={async () => aoErro(await h.apagar('entregas', e.id, `entrega “${e.nome}” removida`))} />
         </div>
       ))}
       <form onSubmit={adicionar} className="flex items-center gap-2 px-3 py-2">
@@ -409,6 +415,7 @@ function Referencias({
   referencias: Referencia[]
   aoErro: (e: string | null) => void
 }) {
+  const h = useHistorico()
   const [url, setUrl] = useState('')
   const [titulo, setTitulo] = useState('')
 
@@ -417,7 +424,11 @@ function Referencias({
     let link = url.trim()
     if (!link) return
     if (!/^https?:\/\//i.test(link)) link = `https://${link}`
-    const falha = await escrever(supabase.from('referencias').insert({ projeto_id: projetoId, url: link, titulo: titulo.trim() }))
+    const falha = await h.criar(
+      'referencias',
+      { projeto_id: projetoId, url: link, titulo: titulo.trim() },
+      `referência “${titulo.trim() || link}” adicionada`
+    )
     aoErro(falha)
     if (!falha) {
       setUrl('')
@@ -426,14 +437,14 @@ function Referencias({
   }
 
   return (
-    <Secao cor="violeta" className="mt-8" titulo="Referências" detalhe={referencias.length ? String(referencias.length) : undefined}>
+    <Secao className="mt-8" titulo="Referências" detalhe={referencias.length ? String(referencias.length) : undefined}>
       {referencias.map((r) => (
         <div key={r.id} className="group flex items-center gap-3 px-3 py-2">
           <a href={r.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-destaque hover:underline">
             {r.titulo || r.url}
           </a>
           {r.titulo && <span className="max-w-[40%] truncate text-[12px] text-apagado">{new URL(r.url).hostname}</span>}
-          <Remover aoRemover={async () => aoErro(await escrever(supabase.from('referencias').delete().eq('id', r.id)))} />
+          <Remover aoRemover={async () => aoErro(await h.apagar('referencias', r.id, `referência “${r.titulo || r.url}” removida`))} />
         </div>
       ))}
       <form onSubmit={adicionar} className="flex items-center gap-2 px-3 py-2">
@@ -500,7 +511,7 @@ function Mural({ projetoId }: { projetoId: string }) {
           return a.tipo === 'comentario' ? (
             <div key={a.id} className="group mb-3 rounded-md border border-borda bg-fundo p-3">
               <div className="mb-1 flex items-center gap-2 text-[12px]">
-                <Avatar nome={nome} tamanho={18} />
+                <Avatar nome={nome} foto={autor?.foto} tamanho={18} />
                 <span className="font-medium">{nome}</span>
                 <span className="text-apagado">{quando(a.criado_em)}</span>
                 {(a.autor_id === perfil?.id || perfil?.papel === 'admin') && (
