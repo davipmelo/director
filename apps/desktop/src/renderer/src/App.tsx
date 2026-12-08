@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  IconeAjustes,
   IconeAlertas,
   IconeDiscos,
   IconeEquipe,
@@ -18,8 +19,9 @@ import { MeuTrabalho } from './MeuTrabalho'
 import { ProvedorSincronizacao } from './sincronizacao'
 import { Discos } from './Discos'
 import { TelaAlertas, useAlertas } from './Alertas'
+import { Ajustes } from './Ajustes'
 
-type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe'
+type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe' | 'ajustes'
 
 const PAGINAS: {
   id: Pagina
@@ -63,6 +65,13 @@ const PAGINAS: {
     icone: IconeEquipe,
     descricao: 'Convites, papéis (admin e membro) e desativação de pessoas.',
     fase: 'Fase 1'
+  },
+  {
+    id: 'ajustes',
+    nome: 'Ajustes',
+    icone: IconeAjustes,
+    descricao: 'Minha conta, clientes e modelos de etapas.',
+    fase: 'Fase 3'
   }
 ]
 
@@ -101,7 +110,7 @@ function Principal() {
     window.director.versao().then(setVersao)
   }, [])
 
-  // Atalhos: ⌘1 a ⌘5 (Ctrl no Windows) trocam de tela.
+  // Atalhos: ⌘1 a ⌘6 (Ctrl no Windows) trocam de tela.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
@@ -185,6 +194,7 @@ function Principal() {
               <Projetos aoAbrir={abrirProjeto} />
             ))}
           {pagina === 'equipe' && <Equipe />}
+          {pagina === 'ajustes' && <Ajustes />}
           {pagina === 'discos' && <Discos aoAbrirProjeto={abrirProjeto} />}
           {pagina === 'alertas' && <TelaAlertas aoAbrirProjeto={abrirProjeto} />}
         </section>
