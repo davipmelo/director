@@ -18,27 +18,41 @@ O sistema funciona mal: a equipe não consegue mantê-lo atualizado e coerente, 
 
 **Director** é um software próprio para resolver isso, com uma interface simples e com o máximo possível de atualização automática, para não depender de as pessoas lembrarem de digitar.
 
+> **Importante:** o objetivo é **melhorar e padronizar**, não replicar o Monday. A organização atual serve só para entender o trabalho da produtora, não como modelo.
+
 ## 2. Princípios
 
 1. **Escopo estreito e profundo.** É melhor fazer pouca coisa muito bem feita do que muita coisa rasa. Toda ideia nova entra primeiro na lista "depois" (seção 11).
 2. **O Director é um gerenciador.** Ele **lê** o que existe nos discos e **não cria nem reorganiza pastas**. A única escrita em disco é um arquivinho de identificação (seção 7.3), sempre por ação explícita do usuário.
-3. **Automático sempre que possível.** Se o app consegue descobrir uma informação sozinho (espaço livre, onde está cada projeto), ninguém precisa digitá-la.
+3. **Automático sempre que possível.** Se o app consegue descobrir uma informação sozinho (espaço livre, onde está cada projeto, se o backup foi feito), ninguém precisa digitá-la.
 4. **Manutenção simples.** O mantenedor não é programador, então a tecnologia deve ser popular e "chata", com poucas peças.
 
 ## 3. Requisitos
 
 | # | Requisito | Situação |
 |---|---|---|
-| R1 | Rodar em **Mac e Windows** (equipe meio a meio, talvez maioria Mac) | Obrigatório |
+| R1 | **Mac** para a equipe toda (todos usam Mac e os discos só passam por Macs). **Windows** só para acompanhar (ex.: o mantenedor em casa), **sem a parte de discos** | Obrigatório |
 | R2 | **Multiusuário em tempo real**, sem conflito com acessos simultâneos | Obrigatório |
 | R3 | **Usuário individual por pessoa**, para saber quem fez o quê | Obrigatório |
 | R4 | **Privacidade:** dados sigilosos, só a equipe acessa | Obrigatório |
 | R5 | **Atualização automática** do app nos computadores da equipe | Obrigatório desde a v1 |
 | R6 | Funciona só online (sem modo offline) | Aceito |
-| R7 | Acesso remoto **só para visualizar** (celular ou outro computador, ex.: numa gravação externa) | Futuro; a arquitetura já deve prever |
+| R7 | Acesso remoto **só para visualizar** pelo celular (versão web) | Futuro; a arquitetura já deve prever |
 | R8 | Começar no **plano gratuito** do Supabase. Se o dono da produtora aprovar, assina um pago depois | Restrição de custo |
 
-Aviso de "desenvolvedor não identificado" na instalação (app sem assinatura): **aceito** por enquanto. Assinatura Apple (US$ 99/ano) fica para depois.
+### 3.1 Assinatura do app no Mac (ressalva importante)
+
+No Mac, a atualização automática do Electron (electron-updater/Squirrel.Mac) **exige app assinado** com conta Apple Developer (**US$ 99/ano**). Sem assinatura:
+- a atualização automática não funciona de forma confiável (fere o R5);
+- nos Macs com Apple Silicon o app baixado pode aparecer como "danificado" e exigir um comando no Terminal para abrir.
+
+Opções:
+- **(a) Assinar e notarizar o app (recomendado).** A conta Apple fica em nome da produtora.
+- **(b) Sem assinatura:** o app avisa que há versão nova e a pessoa baixa e substitui à mão.
+
+A fase 0 pode começar sem assinatura. A conta precisa existir antes de distribuir para a equipe. Pendência P1.
+
+No Windows, app sem assinatura atualiza normalmente (só aparece o aviso do SmartScreen na instalação). Aceito.
 
 ## 4. Decisões de arquitetura
 
@@ -59,7 +73,7 @@ O Drive continua no fluxo como **lugar dos arquivos de referência** (via link),
 | Interface | **React + TypeScript** (bundler: electron-vite / Vite) | Padrão de mercado |
 | Estilo | Tailwind CSS + shadcn/ui (sugestão) | Visual limpo sem desenhar tudo do zero |
 | Banco, tempo real, login | **Supabase** (Postgres + Realtime + Auth) | Tempo real nativo, login individual, permissões no próprio banco (RLS), plano gratuito |
-| Instaladores e auto-update | **electron-builder + electron-updater**, publicando em **GitHub Releases** | Atualização automática (R5) |
+| Instaladores e auto-update | **electron-builder + electron-updater**, publicando em **GitHub Releases** | Atualização automática (R5). No Mac depende da assinatura (3.1). |
 | Build | **GitHub Actions** com matriz macOS + Windows | Gratuito para repositório público, inclusive máquinas Mac. Não precisa de um Mac para gerar a versão Mac. |
 
 ### 4.3 Estrutura de código pensando no R7 (visualização remota)
@@ -70,12 +84,12 @@ O Drive continua no fluxo como **lugar dos arquivos de referência** (via link),
 /apps/web           → (futuro) versão web/celular só leitura, reaproveitando o core
 ```
 
-- **Tudo que toca o sistema de arquivos fica só no `apps/desktop`** (processo principal do Electron, exposto via IPC/preload). O core não sabe que discos existem.
+- **Tudo que toca o sistema de arquivos fica só no `apps/desktop`** (processo principal do Electron, exposto via IPC/preload), e **só é ativado no Mac**. No Windows o app mostra discos e cópias a partir do banco, mas não escaneia nada.
 - **As permissões vivem no Supabase (RLS)**, não no app. Uma versão web só leitura no futuro é segura por construção: o banco recusa escrita de quem não pode escrever.
 
 ### 4.4 Plano gratuito do Supabase: cuidados
 
-- Limites: **500 MB de banco** e **1 GB de storage**. Texto e status cabem por anos. **Não vamos hospedar arquivos no app** (seção 6.4), então o storage praticamente não é usado.
+- Limites: **500 MB de banco** e **1 GB de storage**. Texto e status cabem por anos. **Não vamos hospedar arquivos no app** (seção 6.5), então o storage praticamente não é usado.
 - Projeto gratuito **pausa após 7 dias sem uso**. Com uso diário não acontece, mas atenção em férias coletivas.
 - O plano gratuito **não oferece backup restaurável do banco**. Precisamos de **exportação automática própria** (ex.: GitHub Action agendada que faz dump do banco e guarda em local privado, com as credenciais em *secrets* do GitHub).
 
@@ -92,52 +106,75 @@ O Drive continua no fluxo como **lugar dos arquivos de referência** (via link),
 - **Papéis:**
   - `admin`: o mantenedor e o dono da produtora;
   - `membro`: o resto da equipe.
-- **Proposta (a confirmar):** só admin convida e desativa pessoas e **apaga** projetos ou discos. Membro cria e edita projetos, comenta, registra discos e vincula pastas.
+- **Decidido:** só admin **convida, remove/desativa pessoas e muda papéis**, e só admin **exclui de vez** (projeto, disco, cliente). Qualquer membro pode **arquivar**, o que não apaga nada. Todo o resto (criar e editar projetos, etapas, entregas, comentar, registrar discos, vincular pastas) qualquer membro faz.
 - Toda ação relevante registra **quem** e **quando**.
 - Observação técnica: o login com Google dentro do Electron precisa de fluxo OAuth com navegador externo e retorno via *deep link* ou loopback. Prever isso na fase de login.
 
 ## 6. Projetos
 
-### 6.1 Campos (preliminar)
-
-O mantenedor vai mandar a lista completa de campos do Monday (pendência P1). Por enquanto:
+### 6.1 Campos
 
 - cliente
 - nome do projeto
 - tipos de trabalho: foto, vídeo, live, outro (**mais de um** pode ser marcado)
-- data de gravação (primeiro dia, que também é a data usada na pasta)
-- prazo de entrega
-- responsáveis
-- status geral
+- **data de gravação**: primeiro e último dia (o primeiro dia é a data usada na pasta)
+- **prazo de entrega**: **calculado**, é o prazo da próxima entrega pendente (6.3). Ninguém digita duas vezes. Substitui o "cronograma" do Monday, que não funcionava.
+- gestor do projeto
+- responsável criativo
+- status (6.4)
 
-### 6.2 Fluxo flexível
+### 6.2 Etapas (o processo)
 
-Cada projeto tem um fluxo diferente: alguns são só foto, outros vídeo + foto, outros live. Alguns chegam com briefing pronto, outros sem briefing nenhum. Por isso **não existe pipeline fixo**:
+Checklist curta das etapas do trabalho, criada a partir de um **modelo** por tipo de job ("Vídeo evento", "Foto", "Live"…), editável em cada projeto. Modelos nunca são obrigatórios.
 
-- O projeto tem **frentes** (Vídeo, Foto, Live…), cada uma com seu **status** e **responsável**.
-- Cada frente tem uma **checklist editável** de etapas.
-- **Modelos de checklist** opcionais ("Evento vídeo+foto", "Institucional"…) servem para não montar do zero, mas nunca são obrigatórios.
+- Cada etapa tem **responsável**, **status** (a fazer, fazendo, feito) e **data de conclusão** (preenchida ao marcar feito).
+- Exemplos de etapas: Pré-produção, Captação, Backup do bruto, Organização + Sync, Decupagem, Color/Finalização, Arquivamento.
+- **Etapas automáticas**, ligadas aos discos (seção 7.5):
+  - **Backup do bruto** fica feito sozinho quando o projeto é detectado num SSD **e** num HD com tamanho e quantidade de arquivos iguais;
+  - **Arquivamento** fica feito sozinho quando a cópia de arquivo (HD) está completa e conferida.
 
-### 6.3 Mural de atividade
+### 6.3 Entregas (o que o cliente recebe)
+
+Separadas das etapas. Cada peça que vai para o cliente é uma entrega:
+
+- nome (ex.: "Vídeo principal"), formato/duração (ex.: "15 min", "Reels até 90""), editor responsável, prazo;
+- status: **Em edição → Revisão interna → Com o cliente → Alteração → Aprovada**;
+- o app conta sozinho **quantas rodadas de alteração** cada entrega teve.
+
+Assim dá para ver exatamente **qual peça** está com o cliente, em vez de marcar o projeto inteiro como "aguardando cliente".
+
+### 6.4 Status do projeto
+
+**Manual** (decidido). Proposta de lista, mais curta, já que "aguardando cliente" e "alteração" agora vivem nas entregas (pendência P2):
+
+> Planejamento → Em produção → Em pós → Entregue → Arquivado (+ Cancelado)
+
+### 6.5 Mural de atividade
 
 É o feed do projeto, que substitui os comentários do Monday:
 - **comentários livres** da equipe ("backup terminado", "terminei a edição das fotos");
-- **eventos automáticos**: mudança de status, item de checklist concluído, projeto detectado num disco, cópia verificada etc.
+- **eventos automáticos**: mudança de status, etapa concluída, entrega enviada/aprovada, projeto detectado num disco, cópia verificada etc.
 
 Hoje os comentários são sobre o projeto em geral, e isso basta para a v1.
 
-### 6.4 Referências
+### 6.6 Referências
 
 - **Só links** (Drive, YouTube, Pinterest, WeTransfer…). **Nada hospedado no app.**
 - As referências que hoje estão hospedadas no Monday serão movidas para o Drive e linkadas.
 
+### 6.7 Avaliações
+
+A coluna "Qualidade" do Monday não é usada. **Fora da v1.**
+
 ## 7. Discos e backups (o coração do app)
 
-### 7.1 Situação atual
+### 7.1 Situação e padronização
 
 - Cerca de **10 HDs e 10 SSDs**, todos externos e soltos. Não há NAS nem servidor.
-- Os discos **circulam entre todo mundo** o tempo inteiro.
-- Os discos **já têm nome e etiqueta física**. O Director usa esses mesmos nomes.
+- Os discos **circulam entre todo mundo** o tempo inteiro, **sempre em Macs**.
+- **Nome novo e curto na etiqueta:** `SSD-03`, `HD-07`. Marca, finalidade (ex.: "backup inicial", "clientes recorrentes") e dono (opcional) viram **campos**, não parte do nome. A equipe vai reetiquetar.
+- Campos do disco: nome, tipo (HD/SSD), marca, finalidade, dono (opcional), status (ativo, inativo, com defeito), formatação (detectada), capacidade e espaço livre (detectados).
+- **Recomendação fora do app:** como os discos só passam por Macs, migrar aos poucos do exFAT (sem proteção contra corrupção se alguém desconectar sem ejetar) para formatos do Mac (APFS ou Mac OS Extended), um disco por vez, quando for esvaziado.
 
 ### 7.2 Regra de backup da produtora
 
@@ -149,17 +186,17 @@ Hoje os comentários são sobre o projeto em geral, e isso basta para a v1.
 
 ### 7.3 Como o Director reconhece discos e projetos
 
-- **Identificação do disco:** ao registrar um disco pela primeira vez, o usuário confirma o nome (o da etiqueta) e o tipo (HD/SSD). O app grava na raiz um arquivo oculto (ex.: `.director-disk.json`) com o ID do disco. Assim ele é reconhecido em qualquer computador, mesmo com outra letra de unidade no Windows. O UUID do volume serve como apoio.
-- **Identificação do projeto:** o usuário **vincula** uma pasta existente a um projeto, e o app grava dentro dela um arquivo oculto (ex.: `.director.json`) com o ID do projeto. Se alguém renomear a pasta ou ela for copiada para outro disco, o projeto continua sendo reconhecido. **Essa ideia foi aprovada.**
-- **Essas são as únicas escritas em disco** e sempre exigem ação explícita do usuário. O Director **não cria pastas de projeto nem subpastas** (decisão: por enquanto ele é só gerenciador). Criar pastas pode ser reavaliado no futuro.
-- Detalhes técnicos: no Mac, prefixo `.` já oculta o arquivo. No Windows, é preciso marcar o atributo "oculto". Os discos podem ser exFAT, NTFS, APFS ou HFS+, e o app precisa lidar com discos só leitura (ex.: NTFS no Mac) avisando o usuário em vez de quebrar.
+- **Identificação do disco:** ao registrar um disco pela primeira vez, o usuário confirma o nome (o da etiqueta) e o tipo (HD/SSD). O app grava na raiz um arquivo oculto (`.director-disk.json`) com o ID do disco. O UUID do volume serve como apoio.
+- **Identificação do projeto:** o usuário **vincula** uma pasta existente a um projeto, e o app grava dentro dela um arquivo oculto (`.director.json`) com o ID do projeto. Se alguém renomear a pasta ou ela for copiada para outro disco, o projeto continua sendo reconhecido.
+- **Essas são as únicas escritas em disco** e sempre exigem ação explícita do usuário. O Director **não cria pastas de projeto nem subpastas** na v1.
+- Formatos possíveis no Mac: APFS, Mac OS Extended (HFS+) e exFAT. Se um disco estiver só leitura (ex.: NTFS), o app avisa em vez de quebrar.
 
-### 7.4 Escaneamento automático
+### 7.4 Escaneamento automático (só no Mac)
 
-Quando um disco é conectado (o app observa `/Volumes` no Mac e as unidades no Windows):
+Quando um disco é conectado (o app observa `/Volumes`):
 1. Reconhece o disco pelo arquivo de identificação. Se o disco for novo, oferece registrá-lo.
-2. Atualiza **capacidade e espaço livre**.
-3. Lista as pastas de projeto e reconhece as já vinculadas (pelo `.director.json`).
+2. Atualiza **capacidade, espaço livre e formatação**.
+3. Procura pastas de projeto **até cerca de 4 níveis abaixo da raiz** (hoje as pastas ficam em lugares variados: na raiz, dentro de uma pasta geral, dentro de pasta de cliente). Ao encontrar uma pasta vinculada (`.director.json`), **não entra nas subpastas dela**.
 4. Pastas não vinculadas que parecem projeto (seguem o padrão de nome) aparecem como **sugestões de vínculo**.
 5. Em segundo plano, calcula **tamanho e quantidade de arquivos** de cada pasta de projeto. Isso pode demorar em discos de vários TB, então deve ser incremental e não travar a interface.
 6. Registra **quem conectou e quando** ("visto por último com Fulano, ontem 17h"), o que dá uma pista de onde o disco está.
@@ -175,16 +212,15 @@ Cada projeto mostra suas cópias:
 
 - **Papel:** `trabalho` (normalmente SSD) ou `arquivo` (normalmente HD).
 - **Estado:** `bruto` ou `completo`. Pode ser marcado pelo usuário e é **conferido** comparando tamanho e quantidade de arquivos entre as cópias. Checksum completo fica para depois.
+- **Projeto dividido em mais de um disco** (acontece hoje, ex.: o SSD encheu no meio): permitido. Cada pasta vinculada indica se tem **tudo** ou é **uma parte**. Quando há partes, o app não consegue garantir sozinho que a cópia está completa e pede confirmação de alguém.
 - **Alertas:**
   - projeto com **menos de 2 cópias** ("cópia única");
-  - projeto finalizado cuja cópia de arquivo ainda está só com o bruto;
+  - projeto entregue cuja cópia de arquivo ainda está só com o bruto;
   - cópias que divergem em tamanho ou quantidade de arquivos.
-- **Sugestão de limpeza:** quando um SSD está lotando, o app lista projetos finalizados que têm cópia completa conferida num HD e por isso podem sair do SSD.
+- **Sugestão de limpeza:** quando um SSD está lotando, o app lista projetos entregues que têm cópia completa conferida num HD e por isso podem sair do SSD.
 - **Observação de risco:** depois da limpeza do SSD, o projeto fica com **uma cópia só**. O app deve deixar isso visível (ex.: "47 projetos com cópia única"). A solução (segundo HD de arquivo, nuvem fria…) é decisão da produtora, fora do escopo do app.
 
-### 7.6 Padrão de nome de pasta (sugerido)
-
-Padrão que o mantenedor já usa, com o cliente incluído:
+### 7.6 Padrão de nome de pasta (decidido)
 
 ```
 AAAA_MM_DD - Cliente - Nome do Projeto
@@ -192,32 +228,40 @@ ex.: 2026_12_08 - Cliente X - Evento de Fim de Ano
 ```
 
 - A data é a da **gravação**. Em gravação de vários dias, usa-se a data do **primeiro dia**, e os dias ficam organizados em subpastas dentro.
-- Evitar `/ \ : * ? " < > |`, que quebram no Windows ou no Mac.
-- Hoje **não existe padrão** na equipe. O mantenedor vai alinhar com o pessoal. O app **não obriga** o padrão, mas o usa para sugerir vínculos (7.4).
-- Subpastas internas: existe uma estrutura parecida com `01_Bruto / 02_Projeto / 03_Export / 04_Fotos`, mas cada um numera de um jeito. **O app não depende das subpastas.**
+- Sempre **ano, mês, dia** (hoje há pastas com dia e mês invertidos).
+- Evitar `/ \ : * ? " < > |`.
+- O mantenedor vai alinhar com a equipe. O app **não obriga** o padrão, mas o usa para sugerir vínculos (7.4).
+- **Ajuda do app:** ao criar um projeto, ele mostra o nome de pasta já pronto, com um botão **"copiar nome"**.
+- Localização recomendada (não obrigatória): uma pasta geral de jobs na raiz, com os jobs direto dentro, sem pasta por cliente (o cliente já está no nome).
+- Subpastas internas: o app não depende delas. Padronizar e criar a estrutura fica para depois (seção 11).
 
 ## 8. Modelo de dados (rascunho)
 
 ```
 profiles        id (= auth.users), nome, email, papel [admin|membro], ativo, criado_em
 clientes        id, nome
-projetos        id, cliente_id, nome, data_gravacao, prazo_entrega, status,
-                tipos[] (foto|video|live|outro), arquivado, criado_por, criado_em, atualizado_em
-projeto_membros projeto_id, profile_id                      (responsáveis)
-frentes         id, projeto_id, tipo, status, responsavel_id, ordem
-checklist_itens id, frente_id, texto, feito, feito_por, feito_em, ordem
-modelos         id, nome, estrutura (jsonb: frentes + itens)
+projetos        id, cliente_id, nome, gravacao_inicio, gravacao_fim, status,
+                tipos[] (foto|video|live|outro), gestor_id, criativo_id,
+                arquivado, criado_por, criado_em, atualizado_em
+                (prazo de entrega é calculado a partir de entregas)
+etapas          id, projeto_id, nome, status [a_fazer|fazendo|feito], responsavel_id,
+                automatica [null|backup_bruto|arquivamento], concluida_em, ordem
+entregas        id, projeto_id, nome, formato, responsavel_id, prazo,
+                status [em_edicao|revisao_interna|com_cliente|alteracao|aprovada],
+                rodadas_alteracao, ordem
+modelos         id, nome, etapas (jsonb)
 referencias     id, projeto_id, titulo, url, adicionado_por, criado_em
 atividades      id, projeto_id, autor_id, tipo [comentario|evento], texto, dados (jsonb), criado_em
-discos          id, nome (etiqueta), tipo [HD|SSD], capacidade_bytes, livre_bytes,
-                volume_uuid, ultimo_scan_em, ultimo_scan_por, observacoes, ativo
+discos          id, nome (etiqueta), tipo [HD|SSD], marca, finalidade, dono_id,
+                status [ativo|inativo|defeito], formatacao, capacidade_bytes, livre_bytes,
+                volume_uuid, ultimo_scan_em, ultimo_scan_por, observacoes
 copias          id, projeto_id, disco_id, caminho_relativo, papel [trabalho|arquivo],
-                estado [bruto|completo], tamanho_bytes, qtd_arquivos,
+                estado [bruto|completo], parcial (bool), tamanho_bytes, qtd_arquivos,
                 presente (bool), verificado_em, verificado_por
 ```
 
 - Tempo real via Supabase Realtime nas tabelas principais.
-- RLS: só usuários `ativo = true` leem e escrevem. Deleção só para `admin`.
+- RLS: só usuários `ativo = true` leem e escrevem. Exclusão definitiva só para `admin`.
 
 ## 9. UX: referências e direção
 
@@ -228,8 +272,8 @@ copias          id, projeto_id, disco_id, caminho_relativo, papel [trabalho|arqu
 
 Telas imaginadas para a v1:
 1. **Projetos:** lista/tabela com filtros (cliente, tipo, status, responsável) e busca.
-2. **Projeto:** cabeçalho com campos, frentes com checklist, referências, cópias/discos e mural de atividade.
-3. **Discos:** lista dos 20 discos com espaço livre (barra), último uso, projetos contidos e alertas.
+2. **Projeto:** cabeçalho com campos, etapas, entregas, referências, cópias/discos e mural de atividade.
+3. **Discos:** lista dos discos com espaço livre (barra), último uso, projetos contidos e alertas. (No Windows, só visualização.)
 4. **Alertas/Backups:** projetos com cópia única, cópias divergentes, sugestões de limpeza.
 5. **Busca global:** "onde está o projeto X?" (atalho de teclado).
 6. **Equipe (admin):** convites, papéis, desativar usuário.
@@ -238,8 +282,9 @@ Telas imaginadas para a v1:
 
 **Entra:**
 - login (e-mail/senha + Google), convite, papéis admin/membro;
-- projetos com frentes, checklist, modelos, referências por link e mural;
-- discos: registro, detecção automática, espaço livre, vínculo de pastas, cópias, conferência por tamanho/quantidade, alertas;
+- projetos com etapas (incluindo as automáticas), entregas, modelos, referências por link e mural;
+- discos (no Mac): registro, detecção automática, espaço livre, vínculo de pastas, cópias (inclusive divididas), conferência por tamanho/quantidade, alertas;
+- app no Windows para acompanhar, sem a parte de discos;
 - busca global;
 - tempo real;
 - auto-update e instaladores Mac/Windows via GitHub Actions;
@@ -250,26 +295,28 @@ Telas imaginadas para a v1:
 - Versão web/celular **só visualização** (R7). A arquitetura já está preparada.
 - Acesso de **clientes** para aprovar vídeos.
 - Comentários por **tempo no vídeo** ou por foto.
-- O Director **criar pastas** de projeto e subpastas.
+- O Director **criar a pasta do job** já com o nome e as subpastas padrão.
+- Status do projeto semi-automático (o app sugere a mudança).
+- Avaliações/qualidade das etapas.
 - Checksum completo das cópias.
-- Assinatura de código Apple/Windows.
 - Financeiro, integração com Monday (decisão: **não migrar nada**, começar do zero).
 
 ## 12. Pendências (perguntas em aberto)
 
-- **P1.** Lista completa dos campos usados hoje no Monday (o mantenedor vai enviar).
-- **P2.** Confirmar o que só admin pode fazer (proposta na seção 5).
-- **P3.** Nos discos, as pastas de projeto ficam **na raiz** ou dentro de alguma pasta (ex.: `PROJETOS/2026/...`)? Isso define até que profundidade o scan procura.
-- **P4.** Quais status um projeto/frente pode ter? (ex.: A fazer, Em andamento, Em revisão, Entregue, Arquivado)
-- **P5.** Um projeto pode ter mais de uma cópia de trabalho ou de arquivo (ex.: bruto dividido em dois HDs)?
-- **P6.** Alinhar com a equipe o padrão de nome de pasta (seção 7.6).
+- **P1.** Conta Apple Developer (US$ 99/ano) para assinar o app no Mac (seção 3.1): o dono da produtora aprova?
+- **P2.** Confirmar a lista de status do projeto (6.4).
+- **P3.** Projetos antigos que já estão nos discos: como entram no Director? (proposta em discussão)
+- **P4.** O app precisa estar aberto para detectar discos: abrir junto com o login do Mac e ficar na barra de menus? (proposta em discussão)
+- **P5.** Tela "Meu trabalho" (etapas e entregas atribuídas a mim, por prazo) na v1? (proposta em discussão)
+
+Decididas nesta rodada: permissões de admin; o que o Monday tinha de campos (usado só como referência); padrão de nome de pasta; projetos divididos em mais de um disco; equipe só no Mac; etapas e entregas separadas; status manual; avaliações fora; nomes curtos de disco.
 
 ## 13. Roteiro sugerido
 
 - **Fase 0 (fundação):** monorepo, app Electron "olá mundo" rodando em Mac e Windows, GitHub Actions gerando instaladores e **auto-update funcionando**. Começar pela parte mais chata garante que toda versão seguinte já chega sozinha nos computadores.
 - **Fase 1 (login e equipe):** projeto Supabase, auth, convite, papéis, RLS.
-- **Fase 2 (projetos):** CRUD de projetos, clientes, frentes, checklist, referências, mural, tempo real.
-- **Fase 3 (discos):** detecção, registro, scan, vínculo, cópias, alertas.
+- **Fase 2 (projetos):** CRUD de projetos, clientes, etapas, entregas, modelos, referências, mural, tempo real.
+- **Fase 3 (discos):** detecção, registro, scan, vínculo, cópias, etapas automáticas, alertas.
 - **Fase 4 (polimento):** busca global, atalhos, backup do banco, testes com a equipe.
 
 ## 14. Notas para quem for programar (Claude ou pessoa)
