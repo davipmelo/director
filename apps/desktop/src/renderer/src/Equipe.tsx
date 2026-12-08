@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { traduzirErro, type Convite, type Papel, type Profile } from '@director/core'
 import { supabase } from './supabase'
 import { useSessao } from './Sessao'
-import { Avatar, Botao, Mensagem, Selo } from './ui'
+import { Avatar, Botao, Campo, Mensagem, Modal, Selo } from './ui'
 
 /** Tela Equipe: todos veem quem está na equipe; admin convida, muda papéis e desativa. */
 export function Equipe() {
@@ -12,6 +12,7 @@ export function Equipe() {
   const [convites, setConvites] = useState<Convite[]>([])
   const [erro, setErro] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
+  const [senhaPara, setSenhaPara] = useState<Profile | null>(null)
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase.from('profiles').select('*').order('nome')
@@ -66,6 +67,7 @@ export function Equipe() {
             >
               {p.papel === 'admin' ? 'Tornar membro' : 'Tornar admin'}
             </Botao>
+            <Botao onClick={() => setSenhaPara(p)}>Senha temporária</Botao>
             <Botao
               perigo
               onClick={() => {
@@ -100,6 +102,21 @@ export function Equipe() {
             </div>
           ))}
         </Secao>
+      )}
+
+      {senhaPara && (
+        <ModalSenha
+          pessoa={senhaPara}
+          aoFechar={() => setSenhaPara(null)}
+          aoDefinir={async (senha) => {
+            const nome = senhaPara.nome
+            setSenhaPara(null)
+            await executar(
+              () => supabase.rpc('definir_senha_temporaria', { pessoa: senhaPara.id, senha }),
+              `Senha temporária de ${nome} definida. Passe a senha para a pessoa e peça para ela trocar em Ajustes › Minha conta.`
+            )
+          }}
+        />
       )}
 
       {ehAdmin && inativos.length > 0 && (
@@ -203,5 +220,39 @@ function LinhaPessoa({
       <Selo cor={pessoa.papel === 'admin' ? 'destaque' : 'neutro'}>{pessoa.papel}</Selo>
       {ehAdmin && !souEu && <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">{children}</div>}
     </div>
+  )
+}
+
+function ModalSenha({
+  pessoa,
+  aoFechar,
+  aoDefinir
+}: {
+  pessoa: Profile
+  aoFechar: () => void
+  aoDefinir: (senha: string) => void
+}) {
+  const [senha, setSenha] = useState('')
+  return (
+    <Modal titulo={`Senha temporária para ${pessoa.nome}`} aoFechar={aoFechar}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (senha.length >= 8) aoDefinir(senha)
+        }}
+      >
+        <p className="text-suave">
+          Use quando a pessoa esquecer a senha. Ela entra com esta senha e depois troca em Ajustes › Minha conta.
+        </p>
+        <Campo rotulo="Nova senha (mínimo 8 caracteres)" valor={senha} aoMudar={setSenha} autoFocus autoComplete="off" />
+        <div className="flex justify-end gap-2">
+          <Botao onClick={aoFechar}>Cancelar</Botao>
+          <Botao tipo="submit" principal desabilitado={senha.length < 8}>
+            Definir senha
+          </Botao>
+        </div>
+      </form>
+    </Modal>
   )
 }

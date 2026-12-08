@@ -50,3 +50,10 @@ export const IconeAtualizar = (p: Props) => (
     <path d="M13 2.8v2.6h-2.6" />
   </svg>
 )
+export const IconeAjustes = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <path d="M3 4.5h6M12 4.5h1M3 11.5h1M7 11.5h6" />
+    <circle cx="10.5" cy="4.5" r="1.5" />
+    <circle cx="5.5" cy="11.5" r="1.5" />
+  </svg>
+)
