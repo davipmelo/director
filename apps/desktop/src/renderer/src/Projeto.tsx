@@ -22,7 +22,7 @@ import {
 import { supabase } from './supabase'
 import { escrever, useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
-import { Avatar, Botao, Mensagem, Pilula, Seletor, corPrazo } from './ui'
+import { Avatar, Botao, Mensagem, Pilula, Secao, Seletor, corPrazo, classeStatus } from './ui'
 import { classeInput } from './Projetos'
 import { Copias } from './Copias'
 
@@ -152,6 +152,7 @@ function Cabecalho({
       <Campo nome="Status">
         <Seletor<StatusProjeto>
           valor={p.status}
+          className={classeStatus(p.status)}
           opcoes={STATUS_PROJETO.map((s) => ({ id: s.id, nome: s.nome }))}
           aoMudar={(v) => v && salvar({ status: v })}
         />
@@ -253,7 +254,7 @@ function Etapas({
 }) {
   const feitas = etapas.filter((e) => e.status === 'feito').length
   return (
-    <Secao titulo="Etapas" detalhe={etapas.length ? `${feitas} de ${etapas.length}` : undefined}>
+    <Secao cor="ambar" className="mt-8" titulo="Etapas" detalhe={etapas.length ? `${feitas} de ${etapas.length}` : undefined}>
       {etapas.map((e) => (
         <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
           <button
@@ -280,7 +281,7 @@ function Etapas({
             valor={e.status}
             opcoes={STATUS_ETAPA.map((s) => ({ id: s.id, nome: s.nome }))}
             aoMudar={(v) => v && salvar(e.id, { status: v })}
-            className="text-[12px]"
+            className={`text-[12px] ${classeStatus(e.status)}`}
           />
           <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e.id, { responsavel_id: v })} />
           <Remover aoRemover={async () => aoErro(await escrever(supabase.from('etapas').delete().eq('id', e.id)))} />
@@ -343,7 +344,7 @@ function Entregas({
 
   const aprovadas = entregas.filter((e) => e.status === 'aprovada').length
   return (
-    <Secao titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length} aprovadas` : undefined}>
+    <Secao cor="rosa" className="mt-8" titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length} aprovadas` : undefined}>
       {entregas.map((e) => (
         <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
           <div className="min-w-0 flex-1">
@@ -378,7 +379,7 @@ function Entregas({
             valor={e.status}
             opcoes={STATUS_ENTREGA.map((s) => ({ id: s.id, nome: s.nome }))}
             aoMudar={(v) => v && salvar(e.id, { status: v })}
-            className="text-[12px]"
+            className={`text-[12px] ${classeStatus(e.status)}`}
           />
           <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e.id, { responsavel_id: v })} />
           <Remover aoRemover={async () => aoErro(await escrever(supabase.from('entregas').delete().eq('id', e.id)))} />
@@ -425,7 +426,7 @@ function Referencias({
   }
 
   return (
-    <Secao titulo="Referências" detalhe={referencias.length ? String(referencias.length) : undefined}>
+    <Secao cor="violeta" className="mt-8" titulo="Referências" detalhe={referencias.length ? String(referencias.length) : undefined}>
       {referencias.map((r) => (
         <div key={r.id} className="group flex items-center gap-3 px-3 py-2">
           <a href={r.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-destaque hover:underline">
@@ -538,18 +539,6 @@ function quando(iso: string): string {
 // ---------------------------------------------------------------------
 // Peças pequenas
 // ---------------------------------------------------------------------
-function Secao({ titulo, detalhe, children }: { titulo: string; detalhe?: string; children: ReactNode }) {
-  return (
-    <section className="mt-8">
-      <div className="mb-2 flex items-baseline gap-2">
-        <h2 className="font-medium">{titulo}</h2>
-        {detalhe && <span className="text-apagado">{detalhe}</span>}
-      </div>
-      <div className="divide-y divide-borda/70 rounded-lg border border-borda bg-painel">{children}</div>
-    </section>
-  )
-}
-
 /** Mostra a pessoa responsável; se não houver, oferece "Eu faço". */
 export function Responsavel({ id, aoMudar }: { id: string | null; aoMudar: (v: string | null) => void }) {
   const { perfil } = useSessao()

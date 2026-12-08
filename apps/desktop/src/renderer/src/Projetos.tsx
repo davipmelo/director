@@ -125,9 +125,10 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
                   <tr
                     key={p.id}
                     onClick={() => aoAbrir(p.id)}
-                    className="cursor-pointer border-b border-borda/60 hover:bg-painel"
+                    className="cursor-pointer border-b border-borda/60 hover:bg-elevado/60"
                   >
-                    <td className="px-6 py-2.5">
+                    <td className="relative px-6 py-2.5">
+                      <span className={`absolute top-2 bottom-2 left-2 w-1 rounded-full ${BARRA_STATUS[p.status]}`} />
                       <div className="font-medium">{p.nome}</div>
                       <div className="text-[12px] text-apagado">
                         {p.cliente?.nome}
@@ -173,6 +174,15 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
       )}
     </div>
   )
+}
+
+const BARRA_STATUS: Record<string, string> = {
+  planejamento: 'bg-sky-400',
+  producao: 'bg-amber-400',
+  pos: 'bg-orange-400',
+  entregue: 'bg-emerald-400',
+  arquivado: 'bg-zinc-500',
+  cancelado: 'bg-zinc-700'
 }
 
 /** Formulário de novo projeto. */

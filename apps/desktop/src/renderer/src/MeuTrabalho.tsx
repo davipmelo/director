@@ -10,7 +10,7 @@ import {
 import { supabase } from './supabase'
 import { escrever, useConsulta } from './dados'
 import { useSessao } from './Sessao'
-import { Botao, Mensagem, Pilula, Seletor, corPrazo } from './ui'
+import { Botao, Mensagem, Pilula, Seletor, corPrazo, Secao, type CorSecao, classeStatus } from './ui'
 import { useState } from 'react'
 
 type InfoProjeto = { projeto: { id: string; nome: string; status: string; cliente: { nome: string } | null } }
@@ -91,7 +91,7 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
           valor={e.status}
           opcoes={STATUS_ENTREGA.map((s) => ({ id: s.id, nome: s.nome }))}
           aoMudar={(v) => v && salvar('entregas', e.id, { status: v })}
-          className="text-[12px]"
+          className={`text-[12px] ${classeStatus(e.status)}`}
         />
       )}
     </Linha>
@@ -126,18 +126,19 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
       )}
 
       {minhasEntregas.length > 0 && (
-        <Grupo titulo="Minhas entregas" contador={minhasEntregas.length}>
+        <Grupo cor="rosa" titulo="Minhas entregas" contador={minhasEntregas.length}>
           {minhasEntregas.map((e) => linhaEntrega(e, false))}
         </Grupo>
       )}
       {minhasEtapas.length > 0 && (
-        <Grupo titulo="Minhas etapas" contador={minhasEtapas.length}>
+        <Grupo cor="ambar" titulo="Minhas etapas" contador={minhasEtapas.length}>
           {minhasEtapas.map((e) => linhaEtapa(e, false))}
         </Grupo>
       )}
 
       {semDonoEntregas.length + semDonoEtapas.length > 0 && (
         <Grupo
+          cor="cinza"
           titulo="Sem dono"
           contador={semDonoEntregas.length + semDonoEtapas.length}
           dica="Ninguém pegou ainda. Clique em “Eu faço” no que for seu."
@@ -154,22 +155,19 @@ function Grupo({
   titulo,
   contador,
   dica,
+  cor,
   children
 }: {
   titulo: string
   contador: number
   dica?: string
+  cor: CorSecao
   children: React.ReactNode
 }) {
   return (
-    <section className="mb-8">
-      <div className="mb-2 flex items-baseline gap-2 px-1">
-        <h2 className="font-medium">{titulo}</h2>
-        <span className="text-apagado">{contador}</span>
-        {dica && <span className="ml-2 text-[12px] text-apagado">{dica}</span>}
-      </div>
-      <div className="divide-y divide-borda/70 rounded-lg border border-borda bg-painel">{children}</div>
-    </section>
+    <Secao titulo={titulo} detalhe={contador} dica={dica} cor={cor} className="mb-8">
+      {children}
+    </Secao>
   )
 }
 

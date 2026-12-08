@@ -2,10 +2,10 @@
 
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --color-fundo: #0d0e10;
-  --color-painel: #121316;
-  --color-elevado: #1a1b1f;
-  --color-borda: #24262b;
+  --color-fundo: #0b0c0e;
+  --color-painel: #15161a;
+  --color-elevado: #1f2026;
+  --color-borda: #2a2c33;
   --color-texto: #e8e8ea;
   --color-suave: #9a9ba3;
   --color-apagado: #6b6c74;

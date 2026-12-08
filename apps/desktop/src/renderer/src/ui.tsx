@@ -90,7 +90,18 @@ export function Selo({ children, cor = 'neutro' }: { children: ReactNode; cor?: 
   return <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] ${estilo}`}>{children}</span>
 }
 
-/** Iniciais para o avatar. */
+const CORES_AVATAR = [
+  'bg-sky-500/25 text-sky-200',
+  'bg-violet-500/25 text-violet-200',
+  'bg-emerald-500/25 text-emerald-200',
+  'bg-amber-500/25 text-amber-200',
+  'bg-rose-500/25 text-rose-200',
+  'bg-teal-500/25 text-teal-200',
+  'bg-fuchsia-500/25 text-fuchsia-200',
+  'bg-orange-500/25 text-orange-200'
+]
+
+/** Iniciais para o avatar, com uma cor fixa por pessoa. */
 export function Avatar({ nome, tamanho = 24 }: { nome: string; tamanho?: number }) {
   const iniciais = nome
     .split(/\s+/)
@@ -98,13 +109,61 @@ export function Avatar({ nome, tamanho = 24 }: { nome: string; tamanho?: number 
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join('')
+  let h = 0
+  for (const c of nome) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-elevado font-medium text-suave"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${CORES_AVATAR[h % CORES_AVATAR.length]}`}
       style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.42 }}
     >
       {iniciais || '?'}
     </span>
+  )
+}
+
+/** Cores de seção: a faixa ao lado do título e um leve tom no cabeçalho. */
+export const COR_SECAO = {
+  azul: { barra: 'bg-sky-400', fundo: 'bg-sky-500/[0.06]', borda: 'border-sky-500/20' },
+  violeta: { barra: 'bg-violet-400', fundo: 'bg-violet-500/[0.06]', borda: 'border-violet-500/20' },
+  verde: { barra: 'bg-emerald-400', fundo: 'bg-emerald-500/[0.06]', borda: 'border-emerald-500/20' },
+  ambar: { barra: 'bg-amber-400', fundo: 'bg-amber-500/[0.06]', borda: 'border-amber-500/20' },
+  rosa: { barra: 'bg-rose-400', fundo: 'bg-rose-500/[0.06]', borda: 'border-rose-500/20' },
+  teal: { barra: 'bg-teal-400', fundo: 'bg-teal-500/[0.06]', borda: 'border-teal-500/20' },
+  cinza: { barra: 'bg-zinc-500', fundo: 'bg-zinc-500/[0.06]', borda: 'border-borda' }
+}
+export type CorSecao = keyof typeof COR_SECAO
+
+/** Bloco com cabeçalho colorido: título, detalhe, ações à direita e o conteúdo em lista. */
+export function Secao({
+  titulo,
+  cor,
+  detalhe,
+  dica,
+  acoes,
+  children,
+  className = 'mb-6'
+}: {
+  titulo: ReactNode
+  cor: CorSecao
+  detalhe?: ReactNode
+  dica?: ReactNode
+  acoes?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  const c = COR_SECAO[cor]
+  return (
+    <section className={`overflow-hidden rounded-lg border ${c.borda} bg-painel ${className}`}>
+      <div className={`flex items-center gap-2 border-b ${c.borda} ${c.fundo} px-4 py-2.5`}>
+        <span className={`h-3.5 w-1 shrink-0 rounded-full ${c.barra}`} />
+        <h2 className="font-semibold">{titulo}</h2>
+        {detalhe !== undefined && <span className="text-apagado">{detalhe}</span>}
+        {dica && <span className="ml-1 truncate text-[12px] text-apagado">{dica}</span>}
+        <div className="flex-1" />
+        {acoes}
+      </div>
+      <div className="divide-y divide-borda/70">{children}</div>
+    </section>
   )
 }
 
@@ -158,7 +217,9 @@ export function Seletor<T extends string>({
     <select
       value={valor ?? ''}
       onChange={(e) => aoMudar((e.target.value || null) as T | null)}
-      className={`rounded-md border border-borda bg-painel px-2 py-1 outline-none hover:border-apagado focus:border-destaque/70 ${className}`}
+      className={`rounded-md border px-2 py-1 outline-none hover:border-apagado focus:border-destaque/70 ${
+        className.includes('bg-') ? 'border-transparent' : 'border-borda bg-painel'
+      } ${className}`}
     >
       {vazio !== undefined && <option value="">{vazio}</option>}
       {opcoes.map((o) => (
@@ -185,6 +246,11 @@ export const COR_STATUS: Record<StatusProjeto | StatusEtapa | StatusEntrega, str
   com_cliente: 'bg-rose-500/15 text-rose-300',
   alteracao: 'bg-orange-500/15 text-orange-300',
   aprovada: 'bg-emerald-500/15 text-emerald-300'
+}
+
+/** Classes para um seletor de status pintado com a cor do status. */
+export function classeStatus(status: keyof typeof COR_STATUS): string {
+  return `${COR_STATUS[status]} font-medium`
 }
 
 export function Pilula({ status, children }: { status: keyof typeof COR_STATUS; children: ReactNode }) {
