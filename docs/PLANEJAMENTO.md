@@ -1,7 +1,7 @@
 # Director — Planejamento
 
 > Documento vivo. Resume as conversas de definição do projeto (dezembro/2026) e as decisões tomadas até aqui.
-> Nada foi programado ainda. Próximo passo: fechar as pendências da seção 12 e começar a fase 0 (seção 13).
+> Fase 0 (fundação) feita localmente em 08/12/2026, aguardando avaliação do mantenedor. Próximo passo: fase 1 (login e equipe), que depende do projeto Supabase.
 
 ---
 

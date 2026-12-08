@@ -1,0 +1,45 @@
+# Gera os instaladores do Director e publica no GitHub Releases.
+# Como usar: crie uma tag de versão (ex.: v0.2.0) e envie para o GitHub.
+name: Publicar versão
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Conferir tipos
+        run: npm run typecheck
+
+      - name: Gerar e publicar (Mac)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        run: npx electron-vite build && npx electron-builder --mac --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Gerar e publicar (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        run: npx electron-vite build && npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

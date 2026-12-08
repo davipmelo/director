@@ -1,0 +1,146 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  IconeAlertas,
+  IconeDiscos,
+  IconeEquipe,
+  IconeMeuTrabalho,
+  IconeProjetos
+} from './icones'
+import { BotaoVerificar, FaixaAtualizacao, useAtualizacao } from './Atualizacao'
+
+type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe'
+
+const PAGINAS: {
+  id: Pagina
+  nome: string
+  icone: (p: { className?: string }) => ReactNode
+  descricao: string
+  fase: string
+}[] = [
+  {
+    id: 'meu-trabalho',
+    nome: 'Meu trabalho',
+    icone: IconeMeuTrabalho,
+    descricao:
+      'Suas etapas e entregas, ordenadas por prazo, e o que está sem dono para você pegar com "Eu faço".',
+    fase: 'Fase 2'
+  },
+  {
+    id: 'projetos',
+    nome: 'Projetos',
+    icone: IconeProjetos,
+    descricao: 'Lista de jobs com filtros por cliente, tipo, status e responsável.',
+    fase: 'Fase 2'
+  },
+  {
+    id: 'discos',
+    nome: 'Discos',
+    icone: IconeDiscos,
+    descricao: 'HDs e SSDs com espaço livre, último uso e os projetos que cada um guarda.',
+    fase: 'Fase 3'
+  },
+  {
+    id: 'alertas',
+    nome: 'Alertas',
+    icone: IconeAlertas,
+    descricao: 'Projetos com cópia única, cópias divergentes e sugestões de limpeza dos SSDs.',
+    fase: 'Fase 3'
+  },
+  {
+    id: 'equipe',
+    nome: 'Equipe',
+    icone: IconeEquipe,
+    descricao: 'Convites, papéis (admin e membro) e desativação de pessoas.',
+    fase: 'Fase 1'
+  }
+]
+
+export function App() {
+  const [pagina, setPagina] = useState<Pagina>('meu-trabalho')
+  const [versao, setVersao] = useState('')
+  const atualizacao = useAtualizacao()
+  const ehMac = window.director.plataforma === 'darwin'
+
+  useEffect(() => {
+    window.director.versao().then(setVersao)
+  }, [])
+
+  // Atalhos: ⌘1 a ⌘5 (Ctrl no Windows) trocam de tela.
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      const indice = Number(e.key) - 1
+      if (indice >= 0 && indice < PAGINAS.length) {
+        e.preventDefault()
+        setPagina(PAGINAS[indice].id)
+      }
+    }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [])
+
+  const atual = PAGINAS.find((p) => p.id === pagina)!
+  const tecla = ehMac ? '⌘' : 'Ctrl '
+
+  return (
+    <div className="flex h-full">
+      {/* Barra lateral */}
+      <aside className="flex w-60 shrink-0 flex-col border-r border-borda bg-painel">
+        <div className={`arrastavel h-12 shrink-0 ${ehMac ? 'pl-20' : 'pl-4'}`} />
+        <div className="px-4 pb-4">
+          <div className="text-[15px] font-semibold tracking-tight">Director</div>
+        </div>
+
+        <nav className="flex flex-col gap-0.5 px-2">
+          {PAGINAS.map((p, i) => {
+            const ativa = p.id === pagina
+            const Icone = p.icone
+            return (
+              <button
+                key={p.id}
+                onClick={() => setPagina(p.id)}
+                className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                  ativa ? 'bg-elevado text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'
+                }`}
+              >
+                <Icone className={ativa ? 'text-destaque' : 'text-apagado group-hover:text-suave'} />
+                <span className="flex-1">{p.nome}</span>
+                <span className="text-[11px] text-apagado opacity-0 group-hover:opacity-100">
+                  {tecla}
+                  {i + 1}
+                </span>
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="mt-auto flex flex-col gap-1 border-t border-borda p-2">
+          <BotaoVerificar atualizacao={atualizacao} />
+          <div className="px-2.5 pb-1 text-[11px] text-apagado">Versão {versao}</div>
+        </div>
+      </aside>
+
+      {/* Conteúdo */}
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="arrastavel flex h-12 shrink-0 items-center border-b border-borda px-6">
+          <h1 className="text-[14px] font-medium">{atual.nome}</h1>
+        </header>
+
+        <FaixaAtualizacao atualizacao={atualizacao} />
+
+        <section className="flex flex-1 items-center justify-center p-10">
+          <div className="max-w-md text-center">
+            <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-borda bg-painel">
+              <atual.icone className="text-suave" />
+            </div>
+            <h2 className="mb-2 text-[16px] font-medium">{atual.nome}</h2>
+            <p className="mb-4 leading-relaxed text-suave">{atual.descricao}</p>
+            <span className="inline-block rounded-full border border-borda px-2.5 py-0.5 text-[11px] text-apagado">
+              Chega na {atual.fase}
+            </span>
+          </div>
+        </section>
+      </main>
+    </div>
+  )
+}
