@@ -69,3 +69,4 @@ export type EstadoAtualizacao =
   | { tipo: 'erro'; mensagem: string; manual: boolean }
 export * from './supabase'
 export * from './projetos'
+export * from './discos'
