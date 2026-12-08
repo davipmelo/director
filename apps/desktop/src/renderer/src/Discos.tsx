@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
   LIMITE_LIVRE,
   STATUS_PROJETO,
@@ -28,10 +28,58 @@ import { Rotulo, classeInput } from './Projetos'
 // =====================================================================
 // Tela Discos
 // =====================================================================
-export function Discos({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) => void }) {
-  const [aberto, setAberto] = useState<string | null>(null)
-  if (aberto) return <DetalheDisco id={aberto} aoVoltar={() => setAberto(null)} aoAbrirProjeto={aoAbrirProjeto} />
-  return <ListaDiscos aoAbrir={setAberto} aoAbrirProjeto={aoAbrirProjeto} />
+export function Discos({
+  aberto,
+  aoAbrirDisco,
+  aoAbrirProjeto
+}: {
+  aberto: string | null
+  aoAbrirDisco: (id: string | null) => void
+  aoAbrirProjeto: (id: string) => void
+}) {
+  if (aberto) return <DetalheDisco id={aberto} aoVoltar={() => aoAbrirDisco(null)} aoAbrirProjeto={aoAbrirProjeto} />
+  return <ListaDiscos aoAbrir={aoAbrirDisco} aoAbrirProjeto={aoAbrirProjeto} />
+}
+
+/** Disco esquecido: ativo e sem ser conectado há mais de 6 meses. */
+export const DIAS_DISCO_ESQUECIDO = 180
+export function discoEsquecido(d: Disco): boolean {
+  if (d.status !== 'ativo' || !d.ultimo_scan_em) return false
+  return Date.now() - new Date(d.ultimo_scan_em).getTime() > DIAS_DISCO_ESQUECIDO * 86_400_000
+}
+
+/** Faixa no topo do app quando um disco conectado tem pastas novas que parecem projeto. */
+export function FaixaPastasNovas({ aoAbrirDisco }: { aoAbrirDisco: (id: string) => void }) {
+  const s = useSincronizacao()
+  const [dispensados, setDispensados] = useState<string[]>([])
+  const avisos = s.discos
+    .filter((d) => s.volumeDoDisco(d.id) && !dispensados.includes(d.id))
+    .map((d) => ({ disco: d, qtd: s.pastasNovas(d.id).length }))
+    .filter((a) => a.qtd > 0)
+  if (!avisos.length) return null
+  return (
+    <div className="flex flex-col">
+      {avisos.map(({ disco, qtd }) => (
+        <div key={disco.id} className="flex items-center gap-3 border-b border-sky-500/30 bg-sky-500/10 px-6 py-2 text-[13px] text-sky-100">
+          <span className="min-w-0 flex-1 truncate">
+            <b className="font-medium">{disco.nome}</b> está conectado: {qtd} {qtd === 1 ? 'pasta nova parece' : 'pastas novas parecem'}{' '}
+            projeto e {qtd === 1 ? 'ainda não está vinculada' : 'ainda não estão vinculadas'}.
+          </span>
+          <Botao principal onClick={() => aoAbrirDisco(disco.id)}>
+            Ver {qtd === 1 ? 'pasta' : 'pastas'}
+          </Botao>
+          <Botao
+            onClick={() => {
+              s.marcarPastasVistas(disco.id)
+              setDispensados([...dispensados, disco.id])
+            }}
+          >
+            Ignorar
+          </Botao>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function ListaDiscos({ aoAbrir, aoAbrirProjeto }: { aoAbrir: (id: string) => void; aoAbrirProjeto: (id: string) => void }) {
@@ -178,6 +226,8 @@ function CartaoDisco({
     .filter(({ p }) => !termo || `${p?.cliente?.nome ?? ''} ${p?.nome ?? ''}`.toLowerCase().includes(termo))
     .sort((a, b) => (a.p?.cliente?.nome ?? '').localeCompare(b.p?.cliente?.nome ?? '') || (a.p?.nome ?? '').localeCompare(b.p?.nome ?? ''))
   const total = s.copias.filter((c) => c.disco_id === d.id && c.presente).length
+  const novas = conectado ? s.pastasNovas(d.id).length : 0
+  const esquecido = discoEsquecido(d)
   if (termo && copias.length === 0) return null
   const mostradas = tudo || termo ? copias : copias.slice(0, MOSTRAR_POR_DISCO)
   const aberto = !recolhido || !!termo
@@ -227,7 +277,13 @@ function CartaoDisco({
           {conectado ? (
             <span className="text-emerald-300">conectado agora</span>
           ) : (
-            <>visto {quando(d.ultimo_scan_em)}{quem && ` · ${quem.split(' ')[0]}`}</>
+            <span
+              className={esquecido ? 'text-amber-300' : ''}
+              title={esquecido ? 'Faz mais de 6 meses que ninguém conecta este disco. Vale conectar para ver se ele ainda funciona.' : undefined}
+            >
+              visto {quando(d.ultimo_scan_em)}
+              {quem && ` · ${quem.split(' ')[0]}`}
+            </span>
           )}
         </div>
         <span className="shrink-0 text-apagado">›</span>
@@ -263,7 +319,15 @@ function CartaoDisco({
           {tudo ? 'Mostrar menos' : `Ver todos os ${copias.length} projetos`}
         </button>
       )}
-      {aberto && total === 0 && (
+      {novas > 0 && (
+        <button
+          onClick={aoAbrir}
+          className="w-full border-t border-borda/70 bg-sky-500/10 px-4 py-1.5 text-left text-[12px] text-sky-200 hover:bg-sky-500/15"
+        >
+          {novas} {novas === 1 ? 'pasta nova parece' : 'pastas novas parecem'} projeto. Abrir o disco para vincular ›
+        </button>
+      )}
+      {aberto && total === 0 && novas === 0 && (
         <div className="border-t border-borda/70 px-4 py-2 text-[12px] text-apagado">
           Nenhuma pasta vinculada ainda.{conectado ? ' Abra o disco para vincular.' : ''}
         </div>
@@ -425,6 +489,17 @@ function DetalheDisco({
   const [busca, setBusca] = useState('')
   const h = useHistorico()
 
+  // Pastas novas: guarda quais eram novas ao abrir (para marcar "nova") e dá como vistas.
+  const [novasAqui, setNovasAqui] = useState<Set<string>>(new Set())
+  const qtdNovas = s.pastasNovas(id).length
+  useEffect(() => {
+    if (!qtdNovas) return
+    const caminhos = s.pastasNovas(id).map((p) => p.caminho_relativo)
+    setNovasAqui((antes) => new Set([...antes, ...caminhos]))
+    s.marcarPastasVistas(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qtdNovas, id])
+
   const { dados: projetos } = useConsulta<ProjetoResumo[]>(
     () => supabase.from('projetos').select('id,nome,status,cliente:clientes(nome)'),
     [],
@@ -437,7 +512,8 @@ function DetalheDisco({
     return pastas
       .filter((p) => !p.projetoId && (todas || p.pareceProjeto))
       .filter((p) => !termo || p.caminho_relativo.toLowerCase().includes(termo))
-  }, [pastas, todas, busca])
+      .sort((a, b) => Number(novasAqui.has(b.caminho_relativo)) - Number(novasAqui.has(a.caminho_relativo)))
+  }, [pastas, todas, busca, novasAqui])
 
   if (!disco) return null
   const salvar = async (campos: Partial<Disco>) => {
@@ -572,6 +648,9 @@ function DetalheDisco({
                 <span className="min-w-0 flex-1 truncate font-mono text-[12px]" style={{ paddingLeft: todas ? (p.nivel - 1) * 14 : 0 }}>
                   {todas ? p.nome : p.caminho_relativo}
                 </span>
+                {novasAqui.has(p.caminho_relativo) && (
+                  <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">nova</span>
+                )}
                 <button
                   onClick={() => window.director.discos.mostrarNoFinder(volume.caminho, p.caminho_relativo)}
                   className="text-[12px] text-apagado opacity-0 hover:text-texto group-hover:opacity-100"
