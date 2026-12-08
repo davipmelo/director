@@ -35,7 +35,7 @@ O sistema funciona mal: a equipe não consegue mantê-lo atualizado e coerente, 
 | R2 | **Multiusuário em tempo real**, sem conflito com acessos simultâneos | Obrigatório |
 | R3 | **Usuário individual por pessoa**, para saber quem fez o quê | Obrigatório |
 | R4 | **Privacidade:** dados sigilosos, só a equipe acessa | Obrigatório |
-| R5 | **Atualização automática** do app nos computadores da equipe | Obrigatório desde a v1 |
+| R5 | **Atualização** do app nos computadores da equipe: automática no Windows; no Mac, checagem ao abrir + botão (seção 3.1) | Obrigatório desde a v1 |
 | R6 | Funciona só online (sem modo offline) | Aceito |
 | R7 | Acesso remoto **só para visualizar** pelo celular (versão web) | Futuro; a arquitetura já deve prever |
 | R8 | Começar no **plano gratuito** do Supabase. Se o dono da produtora aprovar, assina um pago depois | Restrição de custo |
@@ -46,11 +46,13 @@ No Mac, a atualização automática do Electron (electron-updater/Squirrel.Mac) 
 - a atualização automática não funciona de forma confiável (fere o R5);
 - nos Macs com Apple Silicon o app baixado pode aparecer como "danificado" e exigir um comando no Terminal para abrir.
 
-Opções:
-- **(a) Assinar e notarizar o app (recomendado).** A conta Apple fica em nome da produtora.
-- **(b) Sem assinatura:** o app avisa que há versão nova e a pessoa baixa e substitui à mão.
+**Decidido: por enquanto, sem conta Apple.** No Mac a atualização é semi-manual:
+- **toda vez que o app abre**, ele confere no GitHub Releases se existe versão nova;
+- há um botão **"Verificar atualizações"** (ex.: no menu do app);
+- se houver versão nova, o app mostra um aviso com as novidades e um botão **"Baixar"**, que baixa o instalador; a pessoa substitui o app na pasta Aplicativos;
+- a cada versão nova o macOS pode mostrar de novo o aviso de "desenvolvedor não identificado" (abrir em Ajustes do Sistema → Privacidade e Segurança → "Abrir mesmo assim"). Testar isso na fase 0 e escrever um passo a passo curto para a equipe.
 
-A fase 0 pode começar sem assinatura. A conta precisa existir antes de distribuir para a equipe. Pendência P1.
+Se no futuro a conta Apple for aprovada, trocamos para atualização totalmente automática (electron-updater) sem mudar o resto do app.
 
 No Windows, app sem assinatura atualiza normalmente (só aparece o aviso do SmartScreen na instalação). Aceito.
 
@@ -73,7 +75,7 @@ O Drive continua no fluxo como **lugar dos arquivos de referência** (via link),
 | Interface | **React + TypeScript** (bundler: electron-vite / Vite) | Padrão de mercado |
 | Estilo | Tailwind CSS + shadcn/ui (sugestão) | Visual limpo sem desenhar tudo do zero |
 | Banco, tempo real, login | **Supabase** (Postgres + Realtime + Auth) | Tempo real nativo, login individual, permissões no próprio banco (RLS), plano gratuito |
-| Instaladores e auto-update | **electron-builder + electron-updater**, publicando em **GitHub Releases** | Atualização automática (R5). No Mac depende da assinatura (3.1). |
+| Instaladores e atualização | **electron-builder**, publicando em **GitHub Releases**. Windows: **electron-updater** (automático). Mac: checagem própria ao abrir + botão (3.1) | R5 dentro do possível sem conta Apple |
 | Build | **GitHub Actions** com matriz macOS + Windows | Gratuito para repositório público, inclusive máquinas Mac. Não precisa de um Mac para gerar a versão Mac. |
 
 ### 4.3 Estrutura de código pensando no R7 (visualização remota)
@@ -145,7 +147,7 @@ Assim dá para ver exatamente **qual peça** está com o cliente, em vez de marc
 
 ### 6.4 Status do projeto
 
-**Manual** (decidido). Proposta de lista, mais curta, já que "aguardando cliente" e "alteração" agora vivem nas entregas (pendência P2):
+**Manual** (decidido). Lista decidida, mais curta, já que "aguardando cliente" e "alteração" agora vivem nas entregas:
 
 > Planejamento → Em produção → Em pós → Entregue → Arquivado (+ Cancelado)
 
@@ -193,6 +195,8 @@ A coluna "Qualidade" do Monday não é usada. **Fora da v1.**
 
 ### 7.4 Escaneamento automático (só no Mac)
 
+Para isso funcionar, o app precisa estar rodando. **Decidido:** no Mac ele abre junto com o login e fica discreto na **barra de menus**, escaneando em segundo plano (fechar a janela não encerra o app).
+
 Quando um disco é conectado (o app observa `/Volumes`):
 1. Reconhece o disco pelo arquivo de identificação. Se o disco for novo, oferece registrá-lo.
 2. Atualiza **capacidade, espaço livre e formatação**.
@@ -220,7 +224,17 @@ Cada projeto mostra suas cópias:
 - **Sugestão de limpeza:** quando um SSD está lotando, o app lista projetos entregues que têm cópia completa conferida num HD e por isso podem sair do SSD.
 - **Observação de risco:** depois da limpeza do SSD, o projeto fica com **uma cópia só**. O app deve deixar isso visível (ex.: "47 projetos com cópia única"). A solução (segundo HD de arquivo, nuvem fria…) é decisão da produtora, fora do escopo do app.
 
-### 7.6 Padrão de nome de pasta (decidido)
+### 7.6 Acervo: projetos antigos que já estão nos discos
+
+Os discos têm centenas de pastas de anos anteriores. Sem elas, o Director não responde "onde está aquele job de 2024?". **Decidido (com cuidado para não bagunçar o app novo):**
+- **Opcional e por disco:** num disco escaneado, um botão "importar acervo" lista as pastas não vinculadas. A pessoa **marca quais** importar (nada é importado sozinho).
+- Cada pasta marcada vira um projeto **Arquivado**, marcado como **"acervo"**, com nome, cliente e data tirados do nome da pasta quando possível (revisáveis antes de confirmar).
+- O acervo **fica separado**: não aparece na lista de projetos nem nos alertas por padrão; aparece na busca global e na tela de discos.
+- Cada importação é um lote que **pode ser desfeito**.
+- Vincular grava o `.director.json` em cada pasta importada (mesma regra de 7.3), por isso a confirmação é explícita.
+- **Quando:** só depois que a equipe estiver usando o app para os jobs novos por algumas semanas (fim da fase 3 ou fase 4), não no primeiro dia.
+
+### 7.7 Padrão de nome de pasta (decidido)
 
 ```
 AAAA_MM_DD - Cliente - Nome do Projeto
@@ -287,7 +301,9 @@ Telas imaginadas para a v1:
 - app no Windows para acompanhar, sem a parte de discos;
 - busca global;
 - tempo real;
-- auto-update e instaladores Mac/Windows via GitHub Actions;
+- instaladores Mac/Windows via GitHub Actions, com checagem de atualização ao abrir e botão "Verificar atualizações";
+- acervo de projetos antigos (7.6), depois que a equipe já estiver usando o app;
+- app na barra de menus, abrindo com o Mac;
 - exportação automática de backup do banco.
 
 ## 11. Fica para depois
@@ -303,17 +319,13 @@ Telas imaginadas para a v1:
 
 ## 12. Pendências (perguntas em aberto)
 
-- **P1.** Conta Apple Developer (US$ 99/ano) para assinar o app no Mac (seção 3.1): o dono da produtora aprova?
-- **P2.** Confirmar a lista de status do projeto (6.4).
-- **P3.** Projetos antigos que já estão nos discos: como entram no Director? (proposta em discussão)
-- **P4.** O app precisa estar aberto para detectar discos: abrir junto com o login do Mac e ficar na barra de menus? (proposta em discussão)
-- **P5.** Tela "Meu trabalho" (etapas e entregas atribuídas a mim, por prazo) na v1? (proposta em discussão)
+- **P5.** Tela "Meu trabalho" (etapas e entregas atribuídas a mim, por prazo) na v1? Em discussão: o mantenedor ainda não está convencido.
 
-Decididas nesta rodada: permissões de admin; o que o Monday tinha de campos (usado só como referência); padrão de nome de pasta; projetos divididos em mais de um disco; equipe só no Mac; etapas e entregas separadas; status manual; avaliações fora; nomes curtos de disco.
+Já decididas: permissões de admin; o que o Monday tinha de campos (usado só como referência); padrão de nome de pasta; projetos divididos em mais de um disco; equipe só no Mac; etapas e entregas separadas; status manual e sua lista; avaliações fora; nomes curtos de disco; sem conta Apple por agora, com checagem de atualização ao abrir e botão (3.1); acervo de projetos antigos (7.6); app na barra de menus abrindo com o Mac (7.4).
 
 ## 13. Roteiro sugerido
 
-- **Fase 0 (fundação):** monorepo, app Electron "olá mundo" rodando em Mac e Windows, GitHub Actions gerando instaladores e **auto-update funcionando**. Começar pela parte mais chata garante que toda versão seguinte já chega sozinha nos computadores.
+- **Fase 0 (fundação):** monorepo, app Electron "olá mundo" rodando em Mac e Windows, GitHub Actions gerando instaladores e **checagem de atualização funcionando** (automática no Windows, aviso + botão no Mac). Começar pela parte mais chata garante que toda versão seguinte chega fácil nos computadores.
 - **Fase 1 (login e equipe):** projeto Supabase, auth, convite, papéis, RLS.
 - **Fase 2 (projetos):** CRUD de projetos, clientes, etapas, entregas, modelos, referências, mural, tempo real.
 - **Fase 3 (discos):** detecção, registro, scan, vínculo, cópias, etapas automáticas, alertas.
