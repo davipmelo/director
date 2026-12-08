@@ -1,7 +1,7 @@
 # Director — Planejamento
 
 > Documento vivo. Resume as conversas de definição do projeto (dezembro/2026) e as decisões tomadas até aqui.
-> 08/12/2026: fase 0 aprovada; fase 1 funcionando (login por e-mail/senha com convite, papéis, tela Equipe). Faltam da fase 1: login com Google e "esqueci a senha". Banco: rodar os arquivos de `supabase/migrations/` no SQL Editor, em ordem.
+> 08/12/2026: fase 0 aprovada; fase 1 funcionando (login por e-mail/senha com convite, papéis, tela Equipe); fase 2 pronta para avaliação (projetos, etapas, entregas, referências, mural, Meu trabalho, tempo real). Ainda sem tela para editar modelos de etapas e clientes. Faltam da fase 1: login com Google e "esqueci a senha". Banco: rodar os arquivos de `supabase/migrations/` no SQL Editor, em ordem.
 
 ---
 

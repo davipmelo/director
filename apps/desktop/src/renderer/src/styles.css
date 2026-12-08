@@ -20,6 +20,7 @@ body,
 
 body {
   margin: 0;
+  color-scheme: dark;
   background: var(--color-fundo);
   color: var(--color-texto);
   font-family: var(--font-sans);

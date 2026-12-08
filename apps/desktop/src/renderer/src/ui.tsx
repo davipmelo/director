@@ -1,5 +1,6 @@
 // Peças de interface reutilizadas nas telas.
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import type { StatusEntrega, StatusEtapa, StatusProjeto } from '@director/core'
 
 export function Botao({
   children,
@@ -105,4 +106,99 @@ export function Avatar({ nome, tamanho = 24 }: { nome: string; tamanho?: number 
       {iniciais || '?'}
     </span>
   )
+}
+
+// ---------------------------------------------------------------------
+// Fase 2
+// ---------------------------------------------------------------------
+
+export function Modal({
+  titulo,
+  aoFechar,
+  children,
+  largura = 'max-w-lg'
+}: {
+  titulo: string
+  aoFechar: () => void
+  children: ReactNode
+  largura?: string
+}) {
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar()
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [aoFechar])
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-8 pt-[12vh]" onMouseDown={aoFechar}>
+      <div
+        className={`w-full ${largura} rounded-xl border border-borda bg-painel shadow-2xl`}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="border-b border-borda px-5 py-3.5 font-medium">{titulo}</div>
+        <div className="p-5">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export function Seletor<T extends string>({
+  valor,
+  opcoes,
+  aoMudar,
+  vazio,
+  className = ''
+}: {
+  valor: T | null
+  opcoes: { id: T; nome: string }[]
+  aoMudar: (v: T | null) => void
+  vazio?: string
+  className?: string
+}) {
+  return (
+    <select
+      value={valor ?? ''}
+      onChange={(e) => aoMudar((e.target.value || null) as T | null)}
+      className={`rounded-md border border-borda bg-painel px-2 py-1 outline-none hover:border-apagado focus:border-destaque/70 ${className}`}
+    >
+      {vazio !== undefined && <option value="">{vazio}</option>}
+      {opcoes.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.nome}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+export const COR_STATUS: Record<StatusProjeto | StatusEtapa | StatusEntrega, string> = {
+  planejamento: 'bg-sky-500/15 text-sky-300',
+  producao: 'bg-amber-500/15 text-amber-300',
+  pos: 'bg-orange-500/15 text-orange-300',
+  entregue: 'bg-emerald-500/15 text-emerald-300',
+  arquivado: 'bg-zinc-500/15 text-zinc-400',
+  cancelado: 'bg-zinc-500/10 text-zinc-500 line-through',
+  a_fazer: 'bg-zinc-500/15 text-zinc-400',
+  fazendo: 'bg-amber-500/15 text-amber-300',
+  feito: 'bg-emerald-500/15 text-emerald-300',
+  em_edicao: 'bg-amber-500/15 text-amber-300',
+  revisao_interna: 'bg-violet-500/15 text-violet-300',
+  com_cliente: 'bg-rose-500/15 text-rose-300',
+  alteracao: 'bg-orange-500/15 text-orange-300',
+  aprovada: 'bg-emerald-500/15 text-emerald-300'
+}
+
+export function Pilula({ status, children }: { status: keyof typeof COR_STATUS; children: ReactNode }) {
+  return (
+    <span className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium ${COR_STATUS[status]}`}>
+      {children}
+    </span>
+  )
+}
+
+/** Cor do texto de prazo: vermelho atrasado, laranja até 2 dias. */
+export function corPrazo(dias: number | null): string {
+  if (dias === null) return 'text-apagado'
+  if (dias < 0) return 'text-red-300'
+  if (dias <= 2) return 'text-amber-300'
+  return 'text-suave'
 }

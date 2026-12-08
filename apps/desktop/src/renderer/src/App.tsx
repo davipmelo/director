@@ -11,6 +11,10 @@ import { useSessao } from './Sessao'
 import { ContaDesativada, Login } from './Login'
 import { Equipe } from './Equipe'
 import { Avatar } from './ui'
+import { ProvedorEquipe } from './dados'
+import { Projetos } from './Projetos'
+import { Projeto } from './Projeto'
+import { MeuTrabalho } from './MeuTrabalho'
 
 type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe'
 
@@ -64,12 +68,25 @@ export function App() {
   if (carregando) return <div className="arrastavel h-full" />
   if (!sessao) return <Login />
   if (!perfil || !perfil.ativo) return <ContaDesativada />
-  return <Principal />
+  return (
+    <ProvedorEquipe>
+      <Principal />
+    </ProvedorEquipe>
+  )
 }
 
 function Principal() {
   const { perfil, sair } = useSessao()
-  const [pagina, setPagina] = useState<Pagina>('meu-trabalho')
+  const [pagina, setPaginaBruta] = useState<Pagina>('meu-trabalho')
+  const [projetoAberto, setProjetoAberto] = useState<string | null>(null)
+  const setPagina = (p: Pagina) => {
+    setPaginaBruta(p)
+    setProjetoAberto(null)
+  }
+  const abrirProjeto = (id: string) => {
+    setPaginaBruta('projetos')
+    setProjetoAberto(id)
+  }
   const [versao, setVersao] = useState('')
   const atualizacao = useAtualizacao()
   const ehMac = window.director.plataforma === 'darwin'
@@ -148,24 +165,30 @@ function Principal() {
 
         <FaixaAtualizacao atualizacao={atualizacao} />
 
-        {pagina === 'equipe' ? (
-          <section className="flex-1 overflow-auto">
-            <Equipe />
-          </section>
-        ) : (
-        <section className="flex flex-1 items-center justify-center p-10">
-          <div className="max-w-md text-center">
-            <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-borda bg-painel">
-              <atual.icone className="text-suave" />
+        <section className="min-h-0 flex-1 overflow-auto">
+          {pagina === 'meu-trabalho' && <MeuTrabalho aoAbrirProjeto={abrirProjeto} />}
+          {pagina === 'projetos' &&
+            (projetoAberto ? (
+              <Projeto id={projetoAberto} aoVoltar={() => setProjetoAberto(null)} />
+            ) : (
+              <Projetos aoAbrir={abrirProjeto} />
+            ))}
+          {pagina === 'equipe' && <Equipe />}
+          {(pagina === 'discos' || pagina === 'alertas') && (
+            <div className="flex h-full items-center justify-center p-10">
+              <div className="max-w-md text-center">
+                <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-borda bg-painel">
+                  <atual.icone className="text-suave" />
+                </div>
+                <h2 className="mb-2 text-[16px] font-medium">{atual.nome}</h2>
+                <p className="mb-4 leading-relaxed text-suave">{atual.descricao}</p>
+                <span className="inline-block rounded-full border border-borda px-2.5 py-0.5 text-[11px] text-apagado">
+                  Chega na {atual.fase}
+                </span>
+              </div>
             </div>
-            <h2 className="mb-2 text-[16px] font-medium">{atual.nome}</h2>
-            <p className="mb-4 leading-relaxed text-suave">{atual.descricao}</p>
-            <span className="inline-block rounded-full border border-borda px-2.5 py-0.5 text-[11px] text-apagado">
-              Chega na {atual.fase}
-            </span>
-          </div>
+          )}
         </section>
-        )}
       </main>
     </div>
   )

@@ -68,3 +68,4 @@ export type EstadoAtualizacao =
   | { tipo: 'pronto-windows'; versaoNova: string }
   | { tipo: 'erro'; mensagem: string; manual: boolean }
 export * from './supabase'
+export * from './projetos'
