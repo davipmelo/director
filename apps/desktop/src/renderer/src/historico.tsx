@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { traduzirErro } from '@director/core'
 import { supabase } from './supabase'
+import { EVENTO_RECARREGAR } from './dados'
 
 type Linha = Record<string, unknown>
 type Op =
@@ -207,6 +208,7 @@ export function ProvedorHistorico({ children }: { children: ReactNode }) {
     } finally {
       ocupado.current = false
       atualizarTela()
+      window.dispatchEvent(new Event(EVENTO_RECARREGAR))
     }
   }, [])
 
@@ -215,11 +217,13 @@ export function ProvedorHistorico({ children }: { children: ReactNode }) {
     () =>
       window.director.aoComandoEditar((comando) => {
         const el = document.activeElement as HTMLElement | null
+        // Num campo de texto com algo escrito, ⌘Z desfaz a digitação; campo vazio não tem o que desfazer.
         const digitando =
           el &&
           (el.isContentEditable ||
-            el.tagName === 'TEXTAREA' ||
-            (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes((el as HTMLInputElement).type)))
+            ((el.tagName === 'TEXTAREA' ||
+              (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'date', 'file'].includes((el as HTMLInputElement).type))) &&
+              (el as HTMLInputElement).value !== ''))
         if (digitando) document.execCommand(comando === 'desfazer' ? 'undo' : 'redo')
         else executarPilha(comando)
       }),

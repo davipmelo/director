@@ -312,8 +312,8 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
         </Botao>
         <EscolherColunas colunas={colunas} aoMudar={setColunas} />
         <div className="flex-1" />
-        <span className="text-[12px] text-apagado">
-          {lista.length} {lista.length === 1 ? 'projeto' : 'projetos'}
+        <span className="text-[12px] whitespace-nowrap text-apagado">
+          {!dados ? 'Carregando…' : `${lista.length} ${lista.length === 1 ? 'projeto' : 'projetos'}`}
         </span>
         <Botao principal onClick={() => setCriando(true)}>
           Novo projeto

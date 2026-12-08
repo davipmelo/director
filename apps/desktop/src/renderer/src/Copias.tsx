@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { tamanhoLegivel, type Copia, type EstadoCopia, type PapelCopia } from '@director/core'
-import { supabase } from './supabase'
-import { escrever, useEquipe } from './dados'
+import { useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import { Botao, Mensagem, PilulaTipo, Secao, Seletor, quando } from './ui'
 import { ModalEscolherPasta } from './Discos'
