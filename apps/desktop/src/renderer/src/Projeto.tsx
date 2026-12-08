@@ -20,12 +20,13 @@ import {
 import { supabase } from './supabase'
 import { escrever, useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
-import { Avatar, Botao, Mensagem, Pilula, Secao, Seletor, corPrazo, classeStatus } from './ui'
+import { Avatar, Botao, Mensagem, Pilula, Secao, SeloPrazo, Seletor, corPrazo, classeStatus } from './ui'
 import { classeInput } from './Projetos'
 import { Copias } from './Copias'
 import { descrever, useHistorico } from './historico'
 import { EscolherTipos } from './Tipos'
 import { AplicarModelo } from './Modelos'
+import { CaixaComentario, TextoComMencoes, acharMencoes } from './Mencoes'
 
 const campo = classeInput.replace('w-full ', '')
 
@@ -160,8 +161,9 @@ function Cabecalho({
         />
       </Campo>
       <Campo nome="Próximo prazo">
-        <span className={corPrazo(prazo ? diasAte(prazo) : null)}>
-          {prazo ? `${textoPrazo(prazo)} (${dataLocal(prazo).toLocaleDateString('pt-BR')})` : 'Sem entregas com prazo'}
+        <span className="flex items-center gap-2">
+          <SeloPrazo iso={prazo} vazio="Sem entregas com prazo" />
+          {prazo && <span className="text-[12px] text-apagado">{dataLocal(prazo).toLocaleDateString('pt-BR')}</span>}
         </span>
       </Campo>
       <Campo nome="Tipo">
@@ -463,7 +465,7 @@ function Referencias({
 // ---------------------------------------------------------------------
 function Mural({ projetoId }: { projetoId: string }) {
   const { perfil } = useSessao()
-  const { porId } = useEquipe()
+  const { porId, pessoas } = useEquipe()
   const [texto, setTexto] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const { dados } = useConsulta<Atividade[]>(
@@ -477,7 +479,12 @@ function Mural({ projetoId }: { projetoId: string }) {
     ev.preventDefault()
     if (!texto.trim()) return
     const falha = await escrever(
-      supabase.from('atividades').insert({ projeto_id: projetoId, tipo: 'comentario', texto: texto.trim() })
+      supabase.from('atividades').insert({
+        projeto_id: projetoId,
+        tipo: 'comentario',
+        texto: texto.trim(),
+        dados: { mencoes: acharMencoes(texto, pessoas, perfil!.id) }
+      })
     )
     setErro(falha)
     if (!falha) setTexto('')
@@ -487,15 +494,11 @@ function Mural({ projetoId }: { projetoId: string }) {
     <aside className="flex w-80 shrink-0 flex-col border-l border-borda bg-painel">
       <div className="border-b border-borda px-4 py-3 font-medium">Mural</div>
       <form onSubmit={comentar} className="border-b border-borda p-3">
-        <textarea
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) comentar(e)
-          }}
-          rows={3}
-          placeholder="Escreva um comentário… (⌘↵ para enviar)"
-          className="w-full resize-none rounded-md border border-borda bg-fundo px-3 py-2 outline-none select-text placeholder:text-apagado focus:border-destaque/70"
+        <CaixaComentario
+          valor={texto}
+          aoMudar={setTexto}
+          aoEnviar={comentar}
+          placeholder="Escreva um comentário… Use @ para chamar alguém. (⌘↵ envia)"
         />
         {erro && <div className="mt-2"><Mensagem tipo="erro">{erro}</Mensagem></div>}
         <div className="mt-2 flex justify-end">
@@ -523,7 +526,9 @@ function Mural({ projetoId }: { projetoId: string }) {
                   </button>
                 )}
               </div>
-              <div className="whitespace-pre-wrap leading-relaxed select-text">{a.texto}</div>
+              <div className="whitespace-pre-wrap leading-relaxed select-text">
+                <TextoComMencoes texto={a.texto} />
+              </div>
             </div>
           ) : (
             <div key={a.id} className="mb-3 px-1 text-[12px] leading-snug text-apagado">

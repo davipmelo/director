@@ -8,6 +8,7 @@ import { useSessao } from './Sessao'
 
 const RECONFERIR_DEPOIS_DE = 6 * 3600 * 1000 // mede de novo se a última conferência tem mais de 6 h
 const CHAVE_IGNORADOS = 'director:volumes-ignorados'
+const CHAVE_VISTAS = 'director:pastas-vistas' // pastas que parecem projeto e já foram mostradas, por disco
 
 type Medicao = { copiaId: string; volume: string; relativo: string }
 
@@ -28,6 +29,9 @@ type Sincronizacao = {
   reconferir: (discoId: string) => void
   recarregarCopias: () => void
   recarregarDiscos: () => void
+  /** Pastas que parecem projeto, não vinculadas e que ninguém viu ainda neste Mac. */
+  pastasNovas: (discoId: string) => PastaEncontrada[]
+  marcarPastasVistas: (discoId: string) => void
 }
 
 const Contexto = createContext<Sincronizacao | null>(null)
@@ -51,6 +55,19 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
   const guardarIgnorados = (lista: { uuid: string; nome: string }[]) => {
     setIgnoradosComNome(lista)
     localStorage.setItem(CHAVE_IGNORADOS, JSON.stringify(lista))
+  }
+
+  const [vistas, setVistas] = useState<Record<string, string[]>>(() => JSON.parse(localStorage.getItem(CHAVE_VISTAS) ?? '{}'))
+  const candidatas = (discoId: string) => (pastas.get(discoId) ?? []).filter((p) => p.pareceProjeto && !p.projetoId)
+  const pastasNovas = (discoId: string) => {
+    const ja = new Set(vistas[discoId] ?? [])
+    return candidatas(discoId).filter((p) => !ja.has(p.caminho_relativo))
+  }
+  const marcarPastasVistas = (discoId: string) => {
+    if (!pastas.has(discoId)) return
+    const novo = { ...vistas, [discoId]: candidatas(discoId).map((p) => p.caminho_relativo) }
+    setVistas(novo)
+    localStorage.setItem(CHAVE_VISTAS, JSON.stringify(novo))
   }
 
   const { dados: discos, recarregar: recarregarDiscos } = useConsulta<Disco[]>(
@@ -250,7 +267,9 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
       if (vol) sincronizarVolume(vol, true)
     },
     recarregarCopias,
-    recarregarDiscos
+    recarregarDiscos,
+    pastasNovas,
+    marcarPastasVistas
   }
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }

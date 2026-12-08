@@ -4,7 +4,8 @@ import { supabase } from './supabase'
 import { useConsulta } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import { problemasDasCopias } from './Copias'
-import { PilulaTipo } from './ui'
+import { PilulaTipo, quando } from './ui'
+import { discoEsquecido } from './Discos'
 
 type ProjetoAlerta = { id: string; nome: string; status: StatusProjeto; acervo: boolean; cliente: { nome: string } | null }
 
@@ -13,6 +14,7 @@ type Alertas = {
   semCopia: ProjetoAlerta[]
   semArquivo: ProjetoAlerta[]
   divergentes: ProjetoAlerta[]
+  esquecidos: { id: string; nome: string; tipo: 'HD' | 'SSD'; visto: string | null }[]
   lotando: { disco: { id: string; nome: string; tipo: 'HD' | 'SSD'; livre: number | null; capacidade: number | null }; podemSair: ProjetoAlerta[] }[]
   total: number
 }
@@ -72,17 +74,30 @@ export function useAlertas(): Alertas {
       }
     })
 
+  // Discos que ninguém conecta há mais de 6 meses (HDs parados podem falhar sem ninguém perceber).
+  const esquecidos = s.discos
+    .filter(discoEsquecido)
+    .sort((a, b) => (a.ultimo_scan_em ?? '').localeCompare(b.ultimo_scan_em ?? ''))
+    .map((d) => ({ id: d.id, nome: d.nome, tipo: d.tipo, visto: d.ultimo_scan_em }))
+
   return {
+    esquecidos,
     copiaUnica,
     semCopia,
     semArquivo,
     divergentes,
     lotando,
-    total: semArquivo.length + divergentes.length + lotando.length + semCopia.length
+    total: semArquivo.length + divergentes.length + lotando.length + semCopia.length + esquecidos.length
   }
 }
 
-export function TelaAlertas({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) => void }) {
+export function TelaAlertas({
+  aoAbrirProjeto,
+  aoAbrirDisco
+}: {
+  aoAbrirProjeto: (id: string) => void
+  aoAbrirDisco: (id: string) => void
+}) {
   const a = useAlertas()
   const nada = a.total === 0 && a.copiaUnica.length === 0
 
@@ -143,6 +158,26 @@ export function TelaAlertas({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
       {a.semCopia.length > 0 && (
         <Grupo cor="amber" titulo={`Em pós ou entregues sem pasta vinculada (${a.semCopia.length})`} dica="O Director ainda não sabe em que disco estão. Vincule as pastas na tela Discos ou na página do projeto.">
           {lista(a.semCopia)}
+        </Grupo>
+      )}
+
+      {a.esquecidos.length > 0 && (
+        <Grupo
+          cor="amber"
+          titulo={`Discos sem conectar há mais de 6 meses (${a.esquecidos.length})`}
+          dica="HD parado muito tempo pode falhar sem ninguém perceber. Conecte para o Director conferir se está tudo lá e se o disco ainda funciona."
+        >
+          {a.esquecidos.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => aoAbrirDisco(d.id)}
+              className="flex w-full items-center gap-2 border-b border-borda/60 px-4 py-2 text-left last:border-0 hover:bg-elevado/50"
+            >
+              <PilulaTipo tipo={d.tipo} mini />
+              <span className="flex-1 truncate">{d.nome}</span>
+              <span className="text-[12px] text-apagado">visto {quando(d.visto)}</span>
+            </button>
+          ))}
         </Grupo>
       )}
 

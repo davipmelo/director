@@ -17,10 +17,11 @@ import { Projetos } from './Projetos'
 import { Projeto } from './Projeto'
 import { MeuTrabalho } from './MeuTrabalho'
 import { ProvedorSincronizacao } from './sincronizacao'
-import { Discos } from './Discos'
+import { Discos, FaixaPastasNovas } from './Discos'
 import { TelaAlertas, useAlertas } from './Alertas'
 import { Ajustes } from './Ajustes'
 import { ProvedorHistorico } from './historico'
+import { useMencoes } from './Mencoes'
 
 type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe' | 'ajustes'
 
@@ -103,9 +104,16 @@ function Principal() {
   const { perfil, sair } = useSessao()
   const [pagina, setPaginaBruta] = useState<Pagina>('meu-trabalho')
   const [projetoAberto, setProjetoAberto] = useState<string | null>(null)
+  const [discoAberto, setDiscoAberto] = useState<string | null>(null)
   const setPagina = (p: Pagina) => {
     setPaginaBruta(p)
     setProjetoAberto(null)
+    setDiscoAberto(null)
+  }
+  const abrirDisco = (id: string) => {
+    setPaginaBruta('discos')
+    setProjetoAberto(null)
+    setDiscoAberto(id)
   }
   const abrirProjeto = (id: string) => {
     setPaginaBruta('projetos')
@@ -114,6 +122,7 @@ function Principal() {
   const [versao, setVersao] = useState('')
   const atualizacao = useAtualizacao()
   const alertas = useAlertas()
+  const mencoes = useMencoes()
   const ehMac = window.director.plataforma === 'darwin'
 
   useEffect(() => {
@@ -160,6 +169,14 @@ function Principal() {
               >
                 <Icone className={ativa ? 'text-texto' : 'text-apagado group-hover:text-suave'} />
                 <span className="flex-1">{p.nome}</span>
+                {p.id === 'meu-trabalho' && mencoes.naoLidas.length > 0 && (
+                  <span
+                    title="Menções a você no mural"
+                    className="rounded-full bg-destaque/20 px-1.5 text-[11px] font-medium text-destaque group-hover:hidden"
+                  >
+                    @{mencoes.naoLidas.length}
+                  </span>
+                )}
                 {p.id === 'alertas' && alertas.total > 0 && (
                   <span className="rounded-full bg-red-500/20 px-1.5 text-[11px] font-medium text-red-300 group-hover:hidden">
                     {alertas.total}
@@ -194,6 +211,7 @@ function Principal() {
         </header>
 
         <FaixaAtualizacao atualizacao={atualizacao} />
+        <FaixaPastasNovas aoAbrirDisco={abrirDisco} />
 
         <section className="min-h-0 flex-1 overflow-auto">
           {pagina === 'meu-trabalho' && <MeuTrabalho aoAbrirProjeto={abrirProjeto} />}
@@ -205,8 +223,10 @@ function Principal() {
             ))}
           {pagina === 'equipe' && <Equipe />}
           {pagina === 'ajustes' && <Ajustes />}
-          {pagina === 'discos' && <Discos aoAbrirProjeto={abrirProjeto} />}
-          {pagina === 'alertas' && <TelaAlertas aoAbrirProjeto={abrirProjeto} />}
+          {pagina === 'discos' && (
+            <Discos aberto={discoAberto} aoAbrirDisco={setDiscoAberto} aoAbrirProjeto={abrirProjeto} />
+          )}
+          {pagina === 'alertas' && <TelaAlertas aoAbrirProjeto={abrirProjeto} aoAbrirDisco={abrirDisco} />}
         </section>
       </main>
     </div>

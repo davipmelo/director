@@ -1,6 +1,6 @@
 // Peças de interface reutilizadas nas telas.
 import { useEffect, useState, type ReactNode } from 'react'
-import type { StatusEntrega, StatusEtapa, StatusProjeto } from '@director/core'
+import { dataLocal, diasAte, textoPrazo, type StatusEntrega, type StatusEtapa, type StatusProjeto } from '@director/core'
 
 export function Botao({
   children,
@@ -283,12 +283,37 @@ export function Pilula({ status, children }: { status: keyof typeof COR_STATUS; 
   )
 }
 
-/** Cor do texto de prazo: vermelho atrasado, laranja até 2 dias. */
+/** Cor do texto de prazo: vermelho atrasado, amarelo nos próximos 7 dias. */
 export function corPrazo(dias: number | null): string {
   if (dias === null) return 'text-apagado'
   if (dias < 0) return 'text-red-300'
-  if (dias <= 2) return 'text-amber-300'
+  if (dias <= 7) return 'text-amber-300'
   return 'text-suave'
+}
+
+/** Situação de um prazo: atrasado, vence nos próximos 7 dias ou tranquilo. */
+export function situacaoPrazo(iso: string | null): 'atrasado' | 'semana' | 'ok' | null {
+  if (!iso) return null
+  const dias = diasAte(iso)
+  return dias < 0 ? 'atrasado' : dias <= 7 ? 'semana' : 'ok'
+}
+
+/** Prazo como selo: vermelho se atrasado, amarelo se vence em até 7 dias, texto simples se não. */
+export function SeloPrazo({ iso, vazio = '—' }: { iso: string | null; vazio?: string }) {
+  const sit = situacaoPrazo(iso)
+  if (!iso || !sit) return <span className="text-[12px] text-apagado">{vazio}</span>
+  const titulo = dataLocal(iso).toLocaleDateString('pt-BR')
+  if (sit === 'ok') return <span title={titulo} className="text-[12px] whitespace-nowrap text-suave">{textoPrazo(iso)}</span>
+  return (
+    <span
+      title={titulo}
+      className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${
+        sit === 'atrasado' ? 'bg-red-500/15 text-red-300' : 'bg-amber-500/15 text-amber-300'
+      }`}
+    >
+      {textoPrazo(iso)}
+    </span>
+  )
 }
 
 // ---------------------------------------------------------------------
@@ -335,5 +360,6 @@ export function quando(iso: string | null): string {
   if (seg < 3600) return `há ${Math.floor(seg / 60)} min`
   if (seg < 86400) return `há ${Math.floor(seg / 3600)} h`
   if (seg < 172800) return 'ontem'
-  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
+  const outroAno = d.getFullYear() !== new Date().getFullYear()
+  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...(outroAno ? { year: 'numeric' } : {}) })
 }

@@ -1,18 +1,17 @@
 import {
   STATUS_ATIVOS,
   STATUS_ENTREGA,
-  diasAte,
-  textoPrazo,
   type Entrega,
   type Etapa,
   type StatusEntrega
 } from '@director/core'
 import { supabase } from './supabase'
-import { useConsulta } from './dados'
 import { useSessao } from './Sessao'
-import { Botao, Mensagem, Pilula, Seletor, corPrazo, Secao, classeStatus } from './ui'
+import { Botao, Mensagem, Pilula, Seletor, SeloPrazo, Secao, classeStatus, quando, situacaoPrazo } from './ui'
 import { useState } from 'react'
 import { descrever, useHistorico } from './historico'
+import { TextoComMencoes, useMencoes } from './Mencoes'
+import { useConsulta, useEquipe } from './dados'
 
 type InfoProjeto = { projeto: { id: string; nome: string; status: string; cliente: { nome: string } | null } }
 type EtapaComProjeto = Etapa & InfoProjeto
@@ -26,6 +25,8 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
   const eu = perfil!.id
   const h = useHistorico()
   const [erro, setErro] = useState<string | null>(null)
+  const mencoes = useMencoes()
+  const { porId } = useEquipe()
 
   const { dados: etapas, recarregar: recarregarEtapas } = useConsulta<EtapaComProjeto[]>(
     () =>
@@ -66,7 +67,9 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
   const minhasEtapas = etapas.filter((e) => e.responsavel_id === eu)
   const semDonoEntregas = entregas.filter((e) => !e.responsavel_id)
   const semDonoEtapas = etapas.filter((e) => !e.responsavel_id)
-  const nadaMeu = minhasEntregas.length + minhasEtapas.length === 0
+  const nadaMeu = minhasEntregas.length + minhasEtapas.length + mencoes.naoLidas.length === 0
+  const atrasadas = minhasEntregas.filter((e) => situacaoPrazo(e.prazo) === 'atrasado').length
+  const daSemana = minhasEntregas.filter((e) => situacaoPrazo(e.prazo) === 'semana').length
 
   const linhaProjeto = (x: InfoProjeto) => (
     <button onClick={() => aoAbrirProjeto(x.projeto.id)} className="truncate text-left text-[12px] text-apagado hover:text-texto">
@@ -83,8 +86,8 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
         </div>
         {linhaProjeto(e)}
       </div>
-      <span className={`w-28 text-right text-[12px] ${corPrazo(e.prazo ? diasAte(e.prazo) : null)}`}>
-        {e.prazo ? textoPrazo(e.prazo) : 'sem prazo'}
+      <span className="w-32 shrink-0 text-right">
+        <SeloPrazo iso={e.prazo} vazio="sem prazo" />
       </span>
       {semDono ? (
         <Botao onClick={() => salvar('entregas', e, { responsavel_id: eu })}>Eu faço</Botao>
@@ -121,10 +124,66 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
     <div className="mx-auto w-full max-w-3xl p-8">
       {erro && <div className="mb-4"><Mensagem tipo="erro">{erro}</Mensagem></div>}
 
+      {(atrasadas > 0 || daSemana > 0) && (
+        <div className="mb-6 flex flex-wrap items-center gap-2 text-[13px]">
+          {atrasadas > 0 && (
+            <span className="rounded-md bg-red-500/15 px-2.5 py-1 text-red-300">
+              {atrasadas} {atrasadas === 1 ? 'entrega atrasada' : 'entregas atrasadas'}
+            </span>
+          )}
+          {daSemana > 0 && (
+            <span className="rounded-md bg-amber-500/15 px-2.5 py-1 text-amber-300">
+              {daSemana} {daSemana === 1 ? 'vence' : 'vencem'} nos próximos 7 dias
+            </span>
+          )}
+        </div>
+      )}
+
       {nadaMeu && (
         <div className="mb-8 rounded-lg border border-borda bg-painel p-6 text-center text-suave">
           Nada com você agora.{semDonoEntregas.length + semDonoEtapas.length > 0 && ' Que tal pegar algo sem dono aí embaixo?'}
         </div>
+      )}
+
+      {mencoes.naoLidas.length > 0 && (
+        <Secao
+          titulo="Mencionaram você"
+          detalhe={mencoes.naoLidas.length}
+          className="mb-8"
+          acoes={
+            mencoes.naoLidas.length > 1 ? (
+              <button onClick={mencoes.marcarTodas} className="text-[12px] text-suave hover:text-texto">
+                Marcar todas como vistas
+              </button>
+            ) : undefined
+          }
+        >
+          {mencoes.naoLidas.map((m) => (
+            <Linha key={m.id}>
+              <div className="min-w-0 flex-1">
+                <div className="mb-0.5 text-[12px] text-apagado">
+                  <span className="text-suave">{(m.autor_id && porId.get(m.autor_id)?.nome) || 'Alguém'}</span> em{' '}
+                  <button onClick={() => aoAbrirProjeto(m.projeto_id)} className="hover:text-texto">
+                    {m.projeto?.cliente?.nome} · {m.projeto?.nome}
+                  </button>{' '}
+                  · {quando(m.criado_em)}
+                </div>
+                <div className="line-clamp-3 whitespace-pre-wrap">
+                  <TextoComMencoes texto={m.texto} />
+                </div>
+              </div>
+              <Botao
+                onClick={() => {
+                  mencoes.marcarLida(m.id)
+                  aoAbrirProjeto(m.projeto_id)
+                }}
+              >
+                Abrir
+              </Botao>
+              <Botao onClick={() => mencoes.marcarLida(m.id)}>Ok, vi</Botao>
+            </Linha>
+          ))}
+        </Secao>
       )}
 
       {minhasEntregas.length > 0 && (

@@ -2,10 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import {
   STATUS_ATIVOS,
   STATUS_PROJETO,
-  diasAte,
   nomeDePasta,
   prazoDoProjeto,
-  textoPrazo,
   dataLocal,
   type Cliente,
   type Copia,
@@ -22,7 +20,7 @@ import { useSincronizacao } from './sincronizacao'
 import { useHistorico } from './historico'
 import { EscolherTipos, useNomesTipos } from './Tipos'
 import { criarEtapasDoModelo } from './Modelos'
-import { Avatar, BARRA_STATUS, Botao, Mensagem, Modal, Pilula, PilulaTipo, Seletor, corPrazo } from './ui'
+import { Avatar, BARRA_STATUS, Botao, Mensagem, Modal, Pilula, PilulaTipo, SeloPrazo, Seletor, situacaoPrazo } from './ui'
 
 export type ProjetoLista = Projeto & {
   cliente: { nome: string } | null
@@ -116,6 +114,7 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
   const [filtroStatus, setFiltroStatus] = useState<StatusProjeto | null>(null)
   const [filtroPessoa, setFiltroPessoa] = useState<string | null>(null)
   const [filtroDisco, setFiltroDisco] = useState<string | null>(null)
+  const [filtroPrazo, setFiltroPrazo] = useState<'atrasado' | 'semana' | null>(null)
   const [mostrarFiltros, setMostrarFiltros] = useState(false)
   const [colunas, setColunas] = useState<ColunaId[]>(() =>
     lerLocal(CHAVE_COLUNAS, COLUNAS.filter((c) => c.padrao).map((c) => c.id))
@@ -150,7 +149,7 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
     [dados]
   )
 
-  const filtrosAtivos = [filtroCliente, filtroTipo, filtroStatus, filtroPessoa, filtroDisco].filter(Boolean).length
+  const filtrosAtivos = [filtroCliente, filtroTipo, filtroStatus, filtroPessoa, filtroDisco, filtroPrazo].filter(Boolean).length
 
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -172,6 +171,11 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
           copiasP: cs.filter((c) => c.presente),
           backup: situacaoBackup(p, cs)
         }
+      })
+      .filter((p) => {
+        if (!filtroPrazo) return true
+        const sit = situacaoPrazo(p.prazo)
+        return filtroPrazo === 'atrasado' ? sit === 'atrasado' : sit === 'atrasado' || sit === 'semana'
       })
 
     type L = (typeof linhas)[number]
@@ -211,7 +215,7 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
       const r = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
       return ordem.sobe ? r : -r
     })
-  }, [dados, busca, aba, filtroCliente, filtroTipo, filtroStatus, filtroPessoa, filtroDisco, copiasDe, ordem, porId, nomesTipos])
+  }, [dados, busca, aba, filtroCliente, filtroTipo, filtroStatus, filtroPessoa, filtroDisco, filtroPrazo, copiasDe, ordem, porId, nomesTipos])
 
   const visiveis = COLUNAS.filter((c) => colunas.includes(c.id))
   const ordenarPor = (por: Ordem['por']) => setOrdem((o) => (o.por === por ? { por, sobe: !o.sobe } : { por, sobe: true }))
@@ -226,7 +230,7 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
       case 'status':
         return <Pilula status={p.status}>{nomeStatus(p.status)}</Pilula>
       case 'prazo':
-        return <span className={corPrazo(p.prazo ? diasAte(p.prazo) : null)}>{p.prazo ? textoPrazo(p.prazo) : '—'}</span>
+        return <SeloPrazo iso={p.prazo} />
       case 'gravacao':
         return (
           <span className="text-suave">
@@ -347,6 +351,15 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
             aoMudar={setFiltroDisco}
             vazio="Discos"
           />
+          <Seletor<'atrasado' | 'semana'>
+            valor={filtroPrazo}
+            opcoes={[
+              { id: 'atrasado', nome: 'Atrasados' },
+              { id: 'semana', nome: 'Vencem em até 7 dias' }
+            ]}
+            aoMudar={setFiltroPrazo}
+            vazio="Prazo"
+          />
           {filtrosAtivos > 0 && (
             <button
               className="text-[12px] text-suave hover:text-texto"
@@ -356,6 +369,7 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
                 setFiltroStatus(null)
                 setFiltroPessoa(null)
                 setFiltroDisco(null)
+                setFiltroPrazo(null)
               }}
             >
               Limpar filtros
