@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+// Projetos: dados compartilhados e as formas de ver no meio da janela (lista, cartões e quadro).
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  STATUS_ATIVOS,
   STATUS_PROJETO,
+  STATUS_ETAPA,
   nomeDePasta,
   prazoDoProjeto,
   dataLocal,
@@ -17,75 +18,65 @@ import { supabase } from './supabase'
 import { useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
-import { useHistorico } from './historico'
+import { descrever, useHistorico } from './historico'
 import { EscolherTipos, useNomesTipos } from './Tipos'
 import { criarEtapasDoModelo } from './Modelos'
-import { Avatar, BARRA_STATUS, Botao, Mensagem, Modal, Pilula, PilulaTipo, SeloPrazo, Seletor, situacaoPrazo } from './ui'
+import { Avatar, BARRA_STATUS, Botao, Mensagem, Modal, Pilula, PilulaTipo, SeloPrazo, Seletor } from './ui'
+import { IconeAjustes } from './icones'
 
-export type ProjetoLista = Projeto & {
+export type ProjetoBruto = Projeto & {
   cliente: { nome: string } | null
-  entregas: Pick<Entrega, 'prazo' | 'status'>[]
-  etapas: Pick<Etapa, 'status'>[]
+  entregas: Pick<Entrega, 'id' | 'nome' | 'prazo' | 'status' | 'responsavel_id'>[]
+  etapas: Pick<Etapa, 'id' | 'nome' | 'status' | 'ordem' | 'responsavel_id'>[]
 }
+export type ProjetoLista = ProjetoBruto & { prazo: string | null; copiasP: Copia[]; backup: Backup }
 
-const nomeStatus = (s: StatusProjeto) => STATUS_PROJETO.find((x) => x.id === s)?.nome ?? s
-
-type Aba = 'todos' | 'ativos' | 'entregues'
-const ABAS: [Aba, string][] = [
-  ['todos', 'Todos'],
-  ['ativos', 'Em andamento'],
-  ['entregues', 'Entregues']
-]
+export const nomeStatus = (s: StatusProjeto) => STATUS_PROJETO.find((x) => x.id === s)?.nome ?? s
 
 // ---------------------------------------------------------------------
-// Colunas
+// Dados: todos os projetos, carregados uma vez e usados pela janela toda
 // ---------------------------------------------------------------------
-type ColunaId =
-  | 'cliente'
-  | 'tipo'
-  | 'status'
-  | 'prazo'
-  | 'gravacao'
-  | 'gestor'
-  | 'criativo'
-  | 'etapas'
-  | 'entregas'
-  | 'onde'
-  | 'backup'
-  | 'criado'
+type DadosProjetos = { projetos: ProjetoLista[] | null; erro: string | null; recarregar: () => void }
+const ContextoProjetos = createContext<DadosProjetos>({ projetos: null, erro: null, recarregar: () => {} })
 
-const COLUNAS: { id: ColunaId; nome: string; padrao: boolean; largura: string }[] = [
-  { id: 'cliente', nome: 'Cliente', padrao: false, largura: 'w-40' },
-  { id: 'tipo', nome: 'Tipo', padrao: false, largura: 'w-32' },
-  { id: 'status', nome: 'Status', padrao: true, largura: 'w-28' },
-  { id: 'prazo', nome: 'Próximo prazo', padrao: true, largura: 'w-28' },
-  { id: 'gravacao', nome: 'Gravação', padrao: true, largura: 'w-24' },
-  { id: 'gestor', nome: 'Gestor', padrao: true, largura: 'w-32' },
-  { id: 'criativo', nome: 'Resp. criativo', padrao: false, largura: 'w-36' },
-  { id: 'etapas', nome: 'Etapas', padrao: true, largura: 'w-24' },
-  { id: 'entregas', nome: 'Entregas', padrao: false, largura: 'w-24' },
-  { id: 'onde', nome: 'Onde está', padrao: true, largura: 'w-40' },
-  { id: 'backup', nome: 'Backup', padrao: false, largura: 'w-36' },
-  { id: 'criado', nome: 'Criado em', padrao: false, largura: 'w-28' }
-]
-
-type Ordem = { por: 'nome' | ColunaId; sobe: boolean }
-
-const CHAVE_COLUNAS = 'director:projetos-colunas'
-const CHAVE_ORDEM = 'director:projetos-ordem'
-
-function lerLocal<T>(chave: string, padrao: T): T {
-  try {
-    const v = localStorage.getItem(chave)
-    return v ? (JSON.parse(v) as T) : padrao
-  } catch {
-    return padrao
-  }
+export function ProvedorProjetos({ children }: { children: ReactNode }) {
+  const s = useSincronizacao()
+  const { dados, erro, recarregar } = useConsulta<ProjetoBruto[]>(
+    () =>
+      supabase
+        .from('projetos')
+        .select(
+          '*, cliente:clientes(nome), entregas(id,nome,prazo,status,responsavel_id), etapas(id,nome,status,ordem,responsavel_id)'
+        ),
+    [],
+    ['projetos', 'clientes', 'entregas', 'etapas']
+  )
+  const projetos = useMemo(() => {
+    if (!dados) return null
+    const copiasDe = new Map<string, Copia[]>()
+    for (const c of s.copias) copiasDe.set(c.projeto_id, [...(copiasDe.get(c.projeto_id) ?? []), c])
+    return dados.map((p) => {
+      const cs = copiasDe.get(p.id) ?? []
+      return {
+        ...p,
+        etapas: [...p.etapas].sort((a, b) => a.ordem - b.ordem),
+        prazo: prazoDoProjeto(p.entregas as Entrega[]),
+        copiasP: cs.filter((c) => c.presente),
+        backup: situacaoBackup(p, cs)
+      }
+    })
+  }, [dados, s.copias])
+  return <ContextoProjetos.Provider value={{ projetos, erro, recarregar }}>{children}</ContextoProjetos.Provider>
 }
 
-type Backup = { texto: string; cor: string; peso: number; dica: string }
+export const useProjetos = () => useContext(ContextoProjetos)
 
-function situacaoBackup(p: ProjetoLista, copias: Copia[]): Backup {
+// ---------------------------------------------------------------------
+// Situação do backup
+// ---------------------------------------------------------------------
+export type Backup = { texto: string; cor: string; peso: number; dica: string }
+
+function situacaoBackup(p: Projeto, copias: Copia[]): Backup {
   const presentes = copias.filter((c) => c.presente)
   const discos = new Set(presentes.map((c) => c.disco_id)).size
   const temArquivo = presentes.some((c) => c.papel === 'arquivo' && c.estado === 'completo')
@@ -101,127 +92,173 @@ function situacaoBackup(p: ProjetoLista, copias: Copia[]): Backup {
   return { texto: `${discos} cópias`, cor: 'text-emerald-300', peso: 3, dica: `Está em ${discos} discos.` }
 }
 
-/** Lista de projetos com busca, filtros, ordenação e colunas escolhidas por quem usa. */
-export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
-  const { porId, pessoas, tipos } = useEquipe()
+// ---------------------------------------------------------------------
+// Etapas em quadradinhos (o "bater o olho" do Monday)
+// ---------------------------------------------------------------------
+const COR_ETAPA = {
+  feito: 'bg-emerald-400',
+  fazendo: 'bg-amber-400',
+  a_fazer: 'bg-elevado ring-1 ring-inset ring-apagado/40'
+}
+const nomeEtapa = (s: string) => STATUS_ETAPA.find((x) => x.id === s)?.nome ?? s
+
+export function QuadradosEtapas({ etapas, contagem = true }: { etapas: ProjetoLista['etapas']; contagem?: boolean }) {
+  if (!etapas.length) return <span className="text-[12px] text-apagado">sem etapas</span>
+  const feitas = etapas.filter((e) => e.status === 'feito').length
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="flex flex-wrap gap-[3px]">
+        {etapas.map((e) => (
+          <span key={e.id} title={`${e.nome}: ${nomeEtapa(e.status)}`} className={`h-2.5 w-2.5 rounded-[3px] ${COR_ETAPA[e.status]}`} />
+        ))}
+      </span>
+      {contagem && (
+        <span className="shrink-0 text-[11px] text-apagado">
+          {feitas}/{etapas.length}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** Discos onde o projeto está, em etiquetas pequenas. */
+export function EtiquetasDiscos({ copias }: { copias: Copia[] }) {
   const s = useSincronizacao()
-  const nomesTipos = useNomesTipos()
-  const [busca, setBusca] = useState('')
-  const [aba, setAba] = useState<Aba>('todos')
-  const [criando, setCriando] = useState(false)
-  const [filtroCliente, setFiltroCliente] = useState<string | null>(null)
-  const [filtroTipo, setFiltroTipo] = useState<string | null>(null)
-  const [filtroStatus, setFiltroStatus] = useState<StatusProjeto | null>(null)
-  const [filtroPessoa, setFiltroPessoa] = useState<string | null>(null)
-  const [filtroDisco, setFiltroDisco] = useState<string | null>(null)
-  const [filtroPrazo, setFiltroPrazo] = useState<'atrasado' | 'semana' | null>(null)
-  const [mostrarFiltros, setMostrarFiltros] = useState(false)
-  const [colunas, setColunas] = useState<ColunaId[]>(() =>
-    lerLocal(CHAVE_COLUNAS, COLUNAS.filter((c) => c.padrao).map((c) => c.id))
+  if (!copias.length) return <span className="text-apagado">—</span>
+  return (
+    <span className="flex flex-wrap gap-1">
+      {[...new Set(copias.map((x) => x.disco_id))].map((id) => {
+        const d = s.discos.find((x) => x.id === id)
+        return d ? (
+          <span key={id} className="flex items-center gap-1 rounded bg-elevado px-1.5 py-0.5 text-[11px] whitespace-nowrap text-suave">
+            <PilulaTipo tipo={d.tipo} mini />
+            {d.nome}
+          </span>
+        ) : null
+      })}
+    </span>
   )
-  const [ordem, setOrdem] = useState<Ordem>(() => lerLocal(CHAVE_ORDEM, { por: 'prazo', sobe: true }))
+}
 
-  useEffect(() => localStorage.setItem(CHAVE_COLUNAS, JSON.stringify(colunas)), [colunas])
-  useEffect(() => localStorage.setItem(CHAVE_ORDEM, JSON.stringify(ordem)), [ordem])
+// ---------------------------------------------------------------------
+// Colunas da lista
+// ---------------------------------------------------------------------
+export type ColunaId =
+  | 'cliente'
+  | 'tipo'
+  | 'status'
+  | 'prazo'
+  | 'gravacao'
+  | 'gestor'
+  | 'criativo'
+  | 'etapas'
+  | 'entregas'
+  | 'onde'
+  | 'backup'
+  | 'criado'
 
-  const { dados, erro } = useConsulta<ProjetoLista[]>(
-    () =>
-      supabase
-        .from('projetos')
-        .select('*, cliente:clientes(nome), entregas(prazo,status), etapas(status)')
-        .eq('acervo', false),
-    [],
-    ['projetos', 'clientes', 'entregas', 'etapas']
-  )
+export const COLUNAS: { id: ColunaId; nome: string; padrao: boolean; largura: string }[] = [
+  { id: 'cliente', nome: 'Cliente', padrao: true, largura: 'w-40' },
+  { id: 'status', nome: 'Status', padrao: true, largura: 'w-28' },
+  { id: 'etapas', nome: 'Etapas', padrao: true, largura: 'w-48' },
+  { id: 'prazo', nome: 'Próximo prazo', padrao: true, largura: 'w-28' },
+  { id: 'tipo', nome: 'Tipo', padrao: false, largura: 'w-28' },
+  { id: 'gravacao', nome: 'Gravação', padrao: false, largura: 'w-24' },
+  { id: 'gestor', nome: 'Gestor', padrao: false, largura: 'w-36' },
+  { id: 'criativo', nome: 'Resp. criativo', padrao: false, largura: 'w-36' },
+  { id: 'entregas', nome: 'Entregas', padrao: false, largura: 'w-24' },
+  { id: 'onde', nome: 'Onde está', padrao: false, largura: 'w-40' },
+  { id: 'backup', nome: 'Backup', padrao: false, largura: 'w-36' },
+  { id: 'criado', nome: 'Criado em', padrao: false, largura: 'w-28' }
+]
 
-  const copiasDe = useMemo(() => {
-    const m = new Map<string, Copia[]>()
-    for (const c of s.copias) m.set(c.projeto_id, [...(m.get(c.projeto_id) ?? []), c])
-    return m
-  }, [s.copias])
-  const discoPorId = useMemo(() => new Map(s.discos.map((d) => [d.id, d])), [s.discos])
+export type Ordem = { por: 'nome' | ColunaId; sobe: boolean }
+export const OPCOES_ORDEM: { id: Ordem['por']; nome: string }[] = [
+  { id: 'prazo', nome: 'Prazo' },
+  { id: 'nome', nome: 'Nome' },
+  { id: 'cliente', nome: 'Cliente' },
+  { id: 'status', nome: 'Status' },
+  { id: 'gravacao', nome: 'Gravação' },
+  { id: 'etapas', nome: 'Andamento das etapas' },
+  { id: 'criado', nome: 'Mais recentes' }
+]
 
-  const clientes = useMemo(
-    () =>
-      [...new Map((dados ?? []).filter((p) => p.cliente).map((p) => [p.cliente_id, p.cliente!.nome])).entries()]
-        .map(([id, nome]) => ({ id, nome }))
-        .sort((a, b) => a.nome.localeCompare(b.nome)),
-    [dados]
-  )
-
-  const filtrosAtivos = [filtroCliente, filtroTipo, filtroStatus, filtroPessoa, filtroDisco, filtroPrazo].filter(Boolean).length
-
-  const lista = useMemo(() => {
-    const termo = busca.trim().toLowerCase()
-    const linhas = (dados ?? [])
-      .filter((p) =>
-        aba === 'ativos' ? STATUS_ATIVOS.includes(p.status) : aba === 'entregues' ? p.status === 'entregue' : true
-      )
-      .filter((p) => !termo || `${p.nome} ${p.cliente?.nome ?? ''}`.toLowerCase().includes(termo))
-      .filter((p) => !filtroCliente || p.cliente_id === filtroCliente)
-      .filter((p) => !filtroTipo || p.tipos.includes(filtroTipo))
-      .filter((p) => !filtroStatus || p.status === filtroStatus)
-      .filter((p) => !filtroPessoa || p.gestor_id === filtroPessoa || p.criativo_id === filtroPessoa)
-      .filter((p) => !filtroDisco || (copiasDe.get(p.id) ?? []).some((c) => c.disco_id === filtroDisco && c.presente))
-      .map((p) => {
-        const cs = copiasDe.get(p.id) ?? []
-        return {
-          ...p,
-          prazo: prazoDoProjeto(p.entregas as Entrega[]),
-          copiasP: cs.filter((c) => c.presente),
-          backup: situacaoBackup(p, cs)
-        }
-      })
-      .filter((p) => {
-        if (!filtroPrazo) return true
-        const sit = situacaoPrazo(p.prazo)
-        return filtroPrazo === 'atrasado' ? sit === 'atrasado' : sit === 'atrasado' || sit === 'semana'
-      })
-
-    type L = (typeof linhas)[number]
-    const valor = (p: L): string | number => {
-      switch (ordem.por) {
-        case 'nome':
-          return p.nome.toLowerCase()
-        case 'cliente':
-          return (p.cliente?.nome ?? '').toLowerCase()
-        case 'tipo':
-          return nomesTipos(p.tipos)
-        case 'status':
-          return STATUS_PROJETO.findIndex((x) => x.id === p.status)
-        case 'prazo':
-          return p.prazo ?? '9999'
-        case 'gravacao':
-          return p.gravacao_inicio ?? '0000'
-        case 'gestor':
-          return (p.gestor_id ? porId.get(p.gestor_id)?.nome : '~') ?? '~'
-        case 'criativo':
-          return (p.criativo_id ? porId.get(p.criativo_id)?.nome : '~') ?? '~'
-        case 'etapas':
-          return p.etapas.length ? p.etapas.filter((e) => e.status === 'feito').length / p.etapas.length : -1
-        case 'entregas':
-          return p.entregas.length ? p.entregas.filter((e) => e.status === 'aprovada').length / p.entregas.length : -1
-        case 'onde':
-          return p.copiasP.length
-        case 'backup':
-          return p.backup.peso
-        case 'criado':
-          return p.criado_em
-      }
+/** Ordena projetos por uma coluna. */
+export function ordenar(lista: ProjetoLista[], ordem: Ordem, nomesTipos: (ids: string[]) => string, nomePessoa: (id: string | null) => string) {
+  const valor = (p: ProjetoLista): string | number => {
+    switch (ordem.por) {
+      case 'nome':
+        return p.nome.toLowerCase()
+      case 'cliente':
+        return (p.cliente?.nome ?? '').toLowerCase()
+      case 'tipo':
+        return nomesTipos(p.tipos)
+      case 'status':
+        return STATUS_PROJETO.findIndex((x) => x.id === p.status)
+      case 'prazo':
+        return p.prazo ?? '9999'
+      case 'gravacao':
+        return p.gravacao_inicio ?? '0000'
+      case 'gestor':
+        return nomePessoa(p.gestor_id)
+      case 'criativo':
+        return nomePessoa(p.criativo_id)
+      case 'etapas':
+        return p.etapas.length ? p.etapas.filter((e) => e.status === 'feito').length / p.etapas.length : -1
+      case 'entregas':
+        return p.entregas.length ? p.entregas.filter((e) => e.status === 'aprovada').length / p.entregas.length : -1
+      case 'onde':
+        return p.copiasP.length
+      case 'backup':
+        return p.backup.peso
+      case 'criado':
+        return p.criado_em
     }
-    return linhas.sort((a, b) => {
-      const va = valor(a)
-      const vb = valor(b)
-      const r = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
-      return ordem.sobe ? r : -r
-    })
-  }, [dados, busca, aba, filtroCliente, filtroTipo, filtroStatus, filtroPessoa, filtroDisco, filtroPrazo, copiasDe, ordem, porId, nomesTipos])
+  }
+  return [...lista].sort((a, b) => {
+    const va = valor(a)
+    const vb = valor(b)
+    const r = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
+    return ordem.sobe ? r : -r
+  })
+}
 
+function Pessoa({ id }: { id: string | null }) {
+  const { porId } = useEquipe()
+  const pessoa = id ? porId.get(id) : null
+  return pessoa ? (
+    <span className="flex min-w-0 items-center gap-2 text-suave">
+      <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={20} />
+      <span className="truncate">{pessoa.nome}</span>
+    </span>
+  ) : (
+    <span className="text-apagado">—</span>
+  )
+}
+
+// ---------------------------------------------------------------------
+// Lista (tabela)
+// ---------------------------------------------------------------------
+export function TabelaProjetos({
+  lista,
+  colunas,
+  ordem,
+  aoOrdenar,
+  selecionado,
+  aoSelecionar
+}: {
+  lista: ProjetoLista[]
+  colunas: ColunaId[]
+  ordem: Ordem
+  aoOrdenar: (por: Ordem['por']) => void
+  selecionado: string | null
+  aoSelecionar: (id: string) => void
+}) {
+  const nomesTipos = useNomesTipos()
   const visiveis = COLUNAS.filter((c) => colunas.includes(c.id))
-  const ordenarPor = (por: Ordem['por']) => setOrdem((o) => (o.por === por ? { por, sobe: !o.sobe } : { por, sobe: true }))
   const seta = (por: Ordem['por']) => (ordem.por === por ? (ordem.sobe ? ' ↑' : ' ↓') : '')
 
-  const celula = (p: (typeof lista)[number], c: ColunaId): ReactNode => {
+  const celula = (p: ProjetoLista, c: ColunaId): ReactNode => {
     switch (c) {
       case 'cliente':
         return <span className="text-suave">{p.cliente?.nome}</span>
@@ -232,38 +269,13 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
       case 'prazo':
         return <SeloPrazo iso={p.prazo} />
       case 'gravacao':
-        return (
-          <span className="text-suave">
-            {p.gravacao_inicio ? dataLocal(p.gravacao_inicio).toLocaleDateString('pt-BR') : '—'}
-          </span>
-        )
+        return <span className="text-suave">{p.gravacao_inicio ? dataLocal(p.gravacao_inicio).toLocaleDateString('pt-BR') : '—'}</span>
       case 'gestor':
-      case 'criativo': {
-        const pessoa = (c === 'gestor' ? p.gestor_id : p.criativo_id) ? porId.get((c === 'gestor' ? p.gestor_id : p.criativo_id)!) : null
-        return pessoa ? (
-          <span className="flex min-w-0 items-center gap-2 text-suave">
-            <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={20} />
-            <span className="truncate">{pessoa.nome}</span>
-          </span>
-        ) : (
-          <span className="text-apagado">—</span>
-        )
-      }
-      case 'etapas': {
-        const total = p.etapas.length
-        const feitas = p.etapas.filter((e) => e.status === 'feito').length
-        if (!total) return <span className="text-apagado">—</span>
-        return (
-          <span className="flex items-center gap-2">
-            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-elevado">
-              <span className="block h-full rounded-full bg-emerald-400" style={{ width: `${(feitas / total) * 100}%` }} />
-            </span>
-            <span className="text-[12px] whitespace-nowrap text-suave">
-              {feitas}/{total}
-            </span>
-          </span>
-        )
-      }
+        return <Pessoa id={p.gestor_id} />
+      case 'criativo':
+        return <Pessoa id={p.criativo_id} />
+      case 'etapas':
+        return <QuadradosEtapas etapas={p.etapas} />
       case 'entregas': {
         const total = p.entregas.length
         if (!total) return <span className="text-apagado">—</span>
@@ -274,167 +286,63 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
         )
       }
       case 'onde':
-        if (!p.copiasP.length) return <span className="text-apagado">—</span>
+        return <EtiquetasDiscos copias={p.copiasP} />
+      case 'backup':
         return (
-          <span className="flex flex-wrap gap-1">
-            {[...new Set(p.copiasP.map((x) => x.disco_id))].map((id) => {
-              const d = discoPorId.get(id)
-              return d ? (
-                <span key={id} className="flex items-center gap-1 rounded bg-elevado px-1.5 py-0.5 text-[11px] whitespace-nowrap text-suave">
-                  <PilulaTipo tipo={d.tipo} mini />
-                  {d.nome}
-                </span>
-              ) : null
-            })}
+          <span title={p.backup.dica} className={`text-[12px] whitespace-nowrap ${p.backup.cor}`}>
+            {p.backup.texto}
           </span>
         )
-      case 'backup':
-        return <span title={p.backup.dica} className={`text-[12px] whitespace-nowrap ${p.backup.cor}`}>{p.backup.texto}</span>
       case 'criado':
         return <span className="text-suave">{new Date(p.criado_em).toLocaleDateString('pt-BR')}</span>
     }
   }
 
+  // Largura mínima: a coluna do nome fica com pelo menos 240 px; se não couber, a lista rola para o lado.
+  const larguraPx = (w: string) => Number(w.replace('w-', '')) * 4
+  const minimo = 240 + visiveis.reduce((t, c) => t + larguraPx(c.largura), 0)
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-borda px-6 py-2.5">
-        <input
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar projeto ou cliente…"
-          spellCheck={false}
-          className="w-64 rounded-md border border-borda bg-painel px-3 py-1.5 outline-none select-text placeholder:text-apagado focus:border-destaque/70"
-        />
-        <div className="flex rounded-md border border-borda p-0.5">
-          {ABAS.map(([id, nome]) => (
-            <button
-              key={id}
-              onClick={() => setAba(id)}
-              className={`rounded px-2.5 py-1 ${aba === id ? 'bg-elevado text-texto' : 'text-suave hover:text-texto'}`}
-            >
-              {nome}
-            </button>
+    <table className="w-full table-fixed" style={{ minWidth: minimo }}>
+      <thead className="sticky top-0 z-10 bg-fundo text-left text-[12px] text-apagado">
+        <tr className="border-b border-borda">
+          <Cabeca onClick={() => aoOrdenar('nome')} className="pl-6">
+            Projeto{seta('nome')}
+          </Cabeca>
+          {visiveis.map((c) => (
+            <Cabeca key={c.id} onClick={() => aoOrdenar(c.id)} className={c.largura}>
+              {c.nome}
+              {seta(c.id)}
+            </Cabeca>
           ))}
-        </div>
-        <Botao onClick={() => setMostrarFiltros(!mostrarFiltros)} className={filtrosAtivos ? 'border-destaque/60 text-destaque' : ''}>
-          Filtros{filtrosAtivos ? ` (${filtrosAtivos})` : ''}
-        </Botao>
-        <EscolherColunas colunas={colunas} aoMudar={setColunas} />
-        <div className="flex-1" />
-        <span className="text-[12px] whitespace-nowrap text-apagado">
-          {!dados ? 'Carregando…' : `${lista.length} ${lista.length === 1 ? 'projeto' : 'projetos'}`}
-        </span>
-        <Botao principal onClick={() => setCriando(true)}>
-          Novo projeto
-        </Botao>
-      </div>
-
-      {mostrarFiltros && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-painel px-6 py-2">
-          <Seletor valor={filtroCliente} opcoes={clientes} aoMudar={setFiltroCliente} vazio="Clientes" className="max-w-48" />
-          <Seletor valor={filtroTipo} opcoes={tipos.map((t) => ({ id: t.id, nome: t.nome }))} aoMudar={setFiltroTipo} vazio="Tipos" />
-          <Seletor<StatusProjeto>
-            valor={filtroStatus}
-            opcoes={STATUS_PROJETO.map((x) => ({ id: x.id, nome: x.nome }))}
-            aoMudar={setFiltroStatus}
-            vazio="Status"
-          />
-          <Seletor
-            valor={filtroPessoa}
-            opcoes={pessoas.map((p) => ({ id: p.id, nome: p.nome }))}
-            aoMudar={setFiltroPessoa}
-            vazio="Pessoas"
-          />
-          <Seletor
-            valor={filtroDisco}
-            opcoes={s.discos.map((d) => ({ id: d.id, nome: d.nome }))}
-            aoMudar={setFiltroDisco}
-            vazio="Discos"
-          />
-          <Seletor<'atrasado' | 'semana'>
-            valor={filtroPrazo}
-            opcoes={[
-              { id: 'atrasado', nome: 'Atrasados' },
-              { id: 'semana', nome: 'Vencem em até 7 dias' }
-            ]}
-            aoMudar={setFiltroPrazo}
-            vazio="Prazo"
-          />
-          {filtrosAtivos > 0 && (
-            <button
-              className="text-[12px] text-suave hover:text-texto"
-              onClick={() => {
-                setFiltroCliente(null)
-                setFiltroTipo(null)
-                setFiltroStatus(null)
-                setFiltroPessoa(null)
-                setFiltroDisco(null)
-                setFiltroPrazo(null)
-              }}
+        </tr>
+      </thead>
+      <tbody>
+        {lista.map((p) => {
+          const sel = p.id === selecionado
+          return (
+            <tr
+              key={p.id}
+              data-projeto={p.id}
+              onClick={() => aoSelecionar(p.id)}
+              className={`border-b border-borda/60 ${sel ? 'bg-destaque/15' : 'hover:bg-elevado/50'}`}
             >
-              Limpar filtros
-            </button>
-          )}
-        </div>
-      )}
-
-      {erro && (
-        <div className="p-6">
-          <Mensagem tipo="erro">{erro}</Mensagem>
-        </div>
-      )}
-
-      <div className="flex-1 overflow-auto">
-        {dados && lista.length === 0 && (
-          <div className="p-12 text-center text-suave">
-            {dados.length === 0 ? 'Nenhum projeto ainda. Crie o primeiro em "Novo projeto".' : 'Nenhum projeto com esses filtros.'}
-          </div>
-        )}
-        {lista.length > 0 && (
-          <table className="w-full table-fixed">
-            <thead className="sticky top-0 z-10 bg-fundo text-left text-[12px] text-apagado">
-              <tr className="border-b border-borda">
-                <Cabeca onClick={() => ordenarPor('nome')} className="min-w-64 pl-6">
-                  Projeto{seta('nome')}
-                </Cabeca>
-                {visiveis.map((c) => (
-                  <Cabeca key={c.id} onClick={() => ordenarPor(c.id)} className={c.largura}>
-                    {c.nome}
-                    {seta(c.id)}
-                  </Cabeca>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((p) => (
-                <tr key={p.id} onClick={() => aoAbrir(p.id)} className="cursor-pointer border-b border-borda/60 hover:bg-elevado/60">
-                  <td className="relative py-2.5 pr-3 pl-6">
-                    <span className={`absolute top-2 bottom-2 left-2 w-1 rounded-full ${BARRA_STATUS[p.status]}`} />
-                    <div className="truncate font-medium" title={p.nome}>{p.nome}</div>
-                    {!colunas.includes('cliente') && <div className="truncate text-[12px] text-apagado">{p.cliente?.nome}</div>}
-                  </td>
-                  {visiveis.map((c) => (
-                    <td key={c.id} className="truncate px-3 py-2.5">
-                      {celula(p, c.id)}
-                    </td>
-                  ))}
-                </tr>
+              <td className="relative py-2.5 pr-3 pl-6">
+                <span className={`absolute top-2 bottom-2 left-2 w-1 rounded-full ${BARRA_STATUS[p.status]}`} />
+                <div className="truncate font-medium" title={p.nome}>
+                  {p.nome}
+                </div>
+                {!colunas.includes('cliente') && <div className="truncate text-[12px] text-apagado">{p.cliente?.nome}</div>}
+              </td>
+              {visiveis.map((c) => (
+                <td key={c.id} className="truncate px-3 py-2.5">
+                  {celula(p, c.id)}
+                </td>
               ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {criando && (
-        <NovoProjeto
-          aoFechar={() => setCriando(false)}
-          aoCriar={(id) => {
-            setCriando(false)
-            aoAbrir(id)
-          }}
-        />
-      )}
-    </div>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
   )
 }
 
@@ -448,8 +356,134 @@ function Cabeca({ children, onClick, className = '' }: { children: ReactNode; on
   )
 }
 
+// ---------------------------------------------------------------------
+// Cartões
+// ---------------------------------------------------------------------
+function Cartao({ p, sel, aoSelecionar, arrastavel }: { p: ProjetoLista; sel: boolean; aoSelecionar: () => void; arrastavel?: boolean }) {
+  const { porId } = useEquipe()
+  const pessoas = [p.gestor_id, p.criativo_id].filter((x, i, a): x is string => !!x && a.indexOf(x) === i)
+  return (
+    <button
+      data-projeto={p.id}
+      onClick={aoSelecionar}
+      draggable={arrastavel}
+      onDragStart={(e) => e.dataTransfer.setData('text/projeto', p.id)}
+      className={`group relative flex w-full flex-col gap-2 overflow-hidden rounded-lg border bg-painel p-3 pl-4 text-left transition ${
+        sel ? 'border-destaque ring-1 ring-destaque' : 'border-borda hover:border-apagado/60'
+      }`}
+    >
+      <span className={`absolute top-0 bottom-0 left-0 w-1 ${BARRA_STATUS[p.status]}`} />
+      <div className="flex items-center gap-2 text-[12px]">
+        <span className="min-w-0 flex-1 truncate text-apagado">{p.cliente?.nome}</span>
+        <SeloPrazo iso={p.prazo} vazio="" />
+      </div>
+      <div className="line-clamp-2 min-h-[2.5em] leading-tight font-medium" title={p.nome}>
+        {p.nome}
+      </div>
+      <QuadradosEtapas etapas={p.etapas} />
+      <div className="flex items-center gap-2">
+        <Pilula status={p.status}>{nomeStatus(p.status)}</Pilula>
+        <span className="flex-1" />
+        {p.copiasP.length > 0 && (
+          <span title={p.backup.dica} className={`text-[11px] ${p.backup.cor}`}>
+            {new Set(p.copiasP.map((c) => c.disco_id)).size} {new Set(p.copiasP.map((c) => c.disco_id)).size === 1 ? 'disco' : 'discos'}
+          </span>
+        )}
+        <span className="flex -space-x-1.5">
+          {pessoas.map((id) => {
+            const x = porId.get(id)
+            return x ? <Avatar key={id} nome={x.nome} foto={x.foto} tamanho={20} /> : null
+          })}
+        </span>
+      </div>
+    </button>
+  )
+}
+
+export function CartoesProjetos({
+  lista,
+  selecionado,
+  aoSelecionar
+}: {
+  lista: ProjetoLista[]
+  selecionado: string | null
+  aoSelecionar: (id: string) => void
+}) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3 p-5">
+      {lista.map((p) => (
+        <Cartao key={p.id} p={p} sel={p.id === selecionado} aoSelecionar={() => aoSelecionar(p.id)} />
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------
+// Quadro por status (arraste para mudar o status)
+// ---------------------------------------------------------------------
+export function QuadroProjetos({
+  lista,
+  selecionado,
+  aoSelecionar
+}: {
+  lista: ProjetoLista[]
+  selecionado: string | null
+  aoSelecionar: (id: string) => void
+}) {
+  const h = useHistorico()
+  const { recarregar } = useProjetos()
+  const [sobre, setSobre] = useState<StatusProjeto | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {erro && (
+        <div className="px-5 pt-4">
+          <Mensagem tipo="erro">{erro}</Mensagem>
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-5">
+        {STATUS_PROJETO.map((st) => {
+          const daColuna = lista.filter((p) => p.status === st.id)
+          return (
+            <div
+              key={st.id}
+              onDragOver={(e) => {
+                e.preventDefault()
+                setSobre(st.id)
+              }}
+              onDragLeave={() => setSobre(null)}
+              onDrop={async (e) => {
+                setSobre(null)
+                const id = e.dataTransfer.getData('text/projeto')
+                const p = lista.find((x) => x.id === id)
+                if (!p || p.status === st.id) return
+                setErro(await h.editar('projetos', p.id, { status: st.id }, descrever({ status: st.id }, p.nome)))
+                recarregar()
+              }}
+              className={`flex w-64 shrink-0 flex-col rounded-lg border transition ${
+                sobre === st.id ? 'border-destaque bg-destaque/5' : 'border-transparent bg-lateral'
+              }`}
+            >
+              <div className="flex items-center gap-2 px-3 py-2.5">
+                <span className={`h-2 w-2 rounded-full ${BARRA_STATUS[st.id]}`} />
+                <span className="font-medium">{st.nome}</span>
+                <span className="text-apagado">{daColuna.length}</span>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                {daColuna.map((p) => (
+                  <Cartao key={p.id} p={p} sel={p.id === selecionado} aoSelecionar={() => aoSelecionar(p.id)} arrastavel />
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 /** Botão "Colunas" com a lista para marcar o que aparece. */
-function EscolherColunas({ colunas, aoMudar }: { colunas: ColunaId[]; aoMudar: (c: ColunaId[]) => void }) {
+export function EscolherColunas({ colunas, aoMudar }: { colunas: ColunaId[]; aoMudar: (c: ColunaId[]) => void }) {
   const [aberto, setAberto] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -460,9 +494,15 @@ function EscolherColunas({ colunas, aoMudar }: { colunas: ColunaId[]; aoMudar: (
   }, [aberto])
   return (
     <div ref={ref} className="relative">
-      <Botao onClick={() => setAberto(!aberto)}>Colunas</Botao>
+      <button
+        onClick={() => setAberto(!aberto)}
+        title="Escolher colunas"
+        className={`flex h-[30px] items-center rounded-md border border-borda px-2 hover:bg-elevado ${aberto ? 'bg-elevado text-texto' : 'text-suave'}`}
+      >
+        <IconeAjustes />
+      </button>
       {aberto && (
-        <div className="absolute top-full left-0 z-30 mt-1 w-52 rounded-lg border border-borda bg-elevado p-1.5 shadow-2xl">
+        <div className="absolute top-full right-0 z-30 mt-1 w-52 rounded-lg border border-borda bg-elevado p-1.5 shadow-2xl">
           {COLUNAS.map((c) => (
             <label key={c.id} className="flex items-center gap-2 rounded px-2 py-1 hover:bg-painel">
               <input
@@ -487,9 +527,8 @@ function EscolherColunas({ colunas, aoMudar }: { colunas: ColunaId[]; aoMudar: (
   )
 }
 
-
 /** Formulário de novo projeto. */
-function NovoProjeto({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (id: string) => void }) {
+export function NovoProjeto({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (id: string) => void }) {
   const { perfil } = useSessao()
   const { pessoas, tipos: todosTipos } = useEquipe()
   const h = useHistorico()

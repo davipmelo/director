@@ -1,4 +1,4 @@
-// Tela Ajustes: Minha conta, Clientes e Modelos de etapas.
+// Preferências: Minha conta, Aparência, Equipe, Clientes, Tipos, Modelos e discos ignorados.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Cliente, Modelo } from '@director/core'
 import { supabase } from './supabase'
@@ -9,43 +9,121 @@ import { classeInput } from './Projetos'
 import { useHistorico } from './historico'
 import { EditorTipos } from './Tipos'
 import { Avatar } from './ui'
+import { Equipe } from './Equipe'
+import { useTema, type ModoTema } from './tema'
+import { useSincronizacao } from './sincronizacao'
 
-type Aba = 'conta' | 'clientes' | 'tipos' | 'modelos'
+type Aba = 'conta' | 'aparencia' | 'equipe' | 'clientes' | 'tipos' | 'modelos' | 'discos'
 
 const ABAS: { id: Aba; nome: string }[] = [
   { id: 'conta', nome: 'Minha conta' },
+  { id: 'aparencia', nome: 'Aparência' },
+  { id: 'equipe', nome: 'Equipe' },
   { id: 'clientes', nome: 'Clientes' },
   { id: 'tipos', nome: 'Tipos de trabalho' },
-  { id: 'modelos', nome: 'Modelos de etapas' }
+  { id: 'modelos', nome: 'Modelos de etapas' },
+  { id: 'discos', nome: 'Discos ignorados' }
 ]
 
-export function Ajustes() {
+/** Janela de preferências (⌘,): conta, aparência, equipe, clientes, tipos, modelos e discos ignorados. */
+export function Preferencias({ aoFechar }: { aoFechar: () => void }) {
   const [aba, setAba] = useState<Aba>('conta')
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && !(e.target as HTMLElement).closest('input,textarea') && aoFechar()
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [aoFechar])
   return (
-    <div className="mx-auto w-full max-w-3xl p-8">
-      <div className="mb-6 flex gap-1 rounded-lg border border-borda bg-painel p-1">
-        {ABAS.map((a) => (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-10" onMouseDown={aoFechar}>
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        className="flex h-full max-h-[760px] w-full max-w-5xl overflow-hidden rounded-xl border border-borda bg-fundo shadow-2xl"
+      >
+        <nav className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-borda bg-lateral p-3">
+          <div className="mb-2 px-2 pt-1 text-[15px] font-semibold">Preferências</div>
+          {ABAS.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => setAba(a.id)}
+              className={`rounded-md px-2.5 py-1.5 text-left ${aba === a.id ? 'bg-elevado text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'}`}
+            >
+              {a.nome}
+            </button>
+          ))}
+          <div className="flex-1" />
+          <button onClick={aoFechar} className="rounded-md px-2.5 py-1.5 text-left text-apagado hover:text-texto">
+            Fechar <span className="text-[11px]">esc</span>
+          </button>
+        </nav>
+        <div className="min-w-0 flex-1 overflow-auto">
+          <div className="mx-auto max-w-3xl p-8">
+            {aba === 'conta' && <MinhaConta />}
+            {aba === 'aparencia' && <Aparencia />}
+            {aba === 'equipe' && <Equipe />}
+            {aba === 'clientes' && <Clientes />}
+            {aba === 'tipos' && (
+              <Cartao titulo="Tipos de trabalho">
+                <p className="mb-3 text-[12px] text-suave">Os tipos aparecem nos projetos e nos filtros. Renomear aqui muda em todos os projetos.</p>
+                <EditorTipos />
+              </Cartao>
+            )}
+            {aba === 'modelos' && <Modelos />}
+            {aba === 'discos' && <DiscosIgnorados />}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Aparencia() {
+  const [modo, setModo] = useTema()
+  const opcoes: { id: ModoTema; nome: string; dica: string }[] = [
+    { id: 'escuro', nome: 'Escuro', dica: 'Sempre escuro' },
+    { id: 'claro', nome: 'Claro', dica: 'Sempre claro' },
+    { id: 'sistema', nome: 'Igual ao Mac', dica: 'Segue o modo do sistema' }
+  ]
+  return (
+    <Cartao titulo="Aparência">
+      <div className="grid grid-cols-3 gap-3">
+        {opcoes.map((o) => (
           <button
-            key={a.id}
-            onClick={() => setAba(a.id)}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 font-medium transition ${
-              aba === a.id ? 'bg-elevado text-texto' : 'text-suave hover:text-texto'
-            }`}
+            key={o.id}
+            onClick={() => setModo(o.id)}
+            className={`rounded-lg border p-3 text-left transition ${modo === o.id ? 'border-destaque bg-destaque/10' : 'border-borda hover:bg-elevado'}`}
           >
-            {a.nome}
+            <div
+              className={`mb-3 h-16 rounded-md border border-borda ${
+                o.id === 'escuro' ? 'bg-[#17181b]' : o.id === 'claro' ? 'bg-[#f3f3f5]' : 'bg-gradient-to-r from-[#17181b] from-50% to-[#f3f3f5] to-50%'
+              }`}
+            />
+            <div className="font-medium">{o.nome}</div>
+            <div className="text-[12px] text-apagado">{o.dica}</div>
           </button>
         ))}
       </div>
-      {aba === 'conta' && <MinhaConta />}
-      {aba === 'clientes' && <Clientes />}
-      {aba === 'tipos' && (
-        <Cartao titulo="Tipos de trabalho">
-          <p className="mb-3 text-[12px] text-suave">Os tipos aparecem nos projetos e nos filtros. Renomear aqui muda em todos os projetos.</p>
-          <EditorTipos />
-        </Cartao>
-      )}
-      {aba === 'modelos' && <Modelos />}
-    </div>
+      <p className="mt-3 text-[12px] text-apagado">Fica guardado só neste computador.</p>
+    </Cartao>
+  )
+}
+
+function DiscosIgnorados() {
+  const s = useSincronizacao()
+  return (
+    <Cartao titulo="Discos marcados como “não é da produtora”">
+      <p className="mb-3 text-[12px] text-suave">
+        Estes discos foram conectados neste Mac e marcados para o Director não oferecer o registro. Nada foi escrito neles.
+      </p>
+      {s.ignoradosComNome.length === 0 && <div className="text-suave">Nenhum.</div>}
+      <div className="divide-y divide-borda/60 overflow-hidden rounded-md border border-borda empty:hidden">
+        {s.ignoradosComNome.map((x) => (
+          <div key={x.uuid} className="flex items-center gap-3 px-3 py-2">
+            <span className="flex-1">{x.nome}</span>
+            <Botao onClick={() => s.deixarDeIgnorar(x.uuid)}>Voltar a mostrar</Botao>
+          </div>
+        ))}
+      </div>
+    </Cartao>
   )
 }
 

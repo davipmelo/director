@@ -35,6 +35,7 @@ const api = {
   plataforma: process.platform,
   versao: (): Promise<string> => ipcRenderer.invoke('app:versao'),
   sair: (): Promise<void> => ipcRenderer.invoke('app:sair'),
+  definirTema: (modo: 'escuro' | 'claro' | 'sistema'): Promise<void> => ipcRenderer.invoke('app:tema', modo),
   aoComandoEditar: (callback: (comando: 'desfazer' | 'refazer') => void): (() => void) => {
     const ouvinte = (_evento: unknown, comando: 'desfazer' | 'refazer'): void => callback(comando)
     ipcRenderer.on('editar:comando', ouvinte)

@@ -2,14 +2,64 @@
 
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --color-fundo: #0b0c0e;
-  --color-painel: #15161a;
-  --color-elevado: #1f2026;
-  --color-borda: #2a2c33;
-  --color-texto: #e8e8ea;
-  --color-suave: #9a9ba3;
-  --color-apagado: #6b6c74;
-  --color-destaque: #7c8cff;
+  --color-fundo: var(--c-fundo);
+  --color-painel: var(--c-painel);
+  --color-elevado: var(--c-elevado);
+  --color-borda: var(--c-borda);
+  --color-texto: var(--c-texto);
+  --color-suave: var(--c-suave);
+  --color-apagado: var(--c-apagado);
+  --color-destaque: var(--c-destaque);
+  --color-lateral: var(--c-lateral);
+}
+
+/* Tema escuro (padrão) */
+:root {
+  --c-fundo: #111214;
+  --c-lateral: #17181b;
+  --c-painel: #1a1b1f;
+  --c-elevado: #24252b;
+  --c-borda: #2c2e35;
+  --c-texto: #e9e9ec;
+  --c-suave: #a0a1a9;
+  --c-apagado: #6e6f78;
+  --c-destaque: #7c8cff;
+  color-scheme: dark;
+}
+
+/* Tema claro: fundos claros e as cores de texto (300/200) trocadas por tons escuros para dar leitura. */
+:root[data-tema='claro'] {
+  --c-fundo: #ffffff;
+  --c-lateral: #f3f3f5;
+  --c-painel: #fafafb;
+  --c-elevado: #ececef;
+  --c-borda: #e1e1e6;
+  --c-texto: #1c1d21;
+  --c-suave: #5c5d66;
+  --c-apagado: #8d8e97;
+  --c-destaque: #5566f2;
+  color-scheme: light;
+
+  --color-red-200: oklch(50.5% 0.213 27.518);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-400: oklch(57.7% 0.245 27.325);
+  --color-orange-200: oklch(55.3% 0.195 38.402);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-amber-200: oklch(55.5% 0.163 48.998);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-emerald-200: oklch(50.8% 0.118 165.612);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-teal-200: oklch(51.1% 0.096 186.391);
+  --color-teal-300: oklch(51.1% 0.096 186.391);
+  --color-sky-100: oklch(44.3% 0.11 240.79);
+  --color-sky-200: oklch(50% 0.134 242.749);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-violet-200: oklch(49.1% 0.27 292.581);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-fuchsia-200: oklch(51.8% 0.253 323.949);
+  --color-rose-200: oklch(51.4% 0.222 16.935);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-zinc-400: oklch(44.2% 0.017 285.786);
 }
 
 html,
@@ -20,7 +70,6 @@ body,
 
 body {
   margin: 0;
-  color-scheme: dark;
   background: var(--color-fundo);
   color: var(--color-texto);
   font-family: var(--font-sans);
@@ -35,4 +84,19 @@ body {
 }
 .nao-arrastavel {
   -webkit-app-region: no-drag;
+}
+
+/* Barras de rolagem discretas, no tom do tema */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--c-apagado) 35%, transparent);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }

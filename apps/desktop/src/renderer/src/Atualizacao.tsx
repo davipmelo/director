@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { EstadoAtualizacao } from '@director/core'
 import { IconeAtualizar } from './icones'
 
-type Atualizacao = {
+export type Atualizacao = {
   estado: EstadoAtualizacao
   aviso: string | null
   verificar: () => void

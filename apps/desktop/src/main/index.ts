@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 
 /** Manda ⌘Z / ⇧⌘Z para a janela (a interface decide o que desfazer). */
@@ -31,11 +31,11 @@ function criarJanela(): void {
   janela = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
+    minWidth: 1100,
     minHeight: 600,
     show: false,
     title: 'Director',
-    backgroundColor: '#0d0e10',
+    backgroundColor: '#111214',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 18 },
     autoHideMenuBar: true,
@@ -155,6 +155,10 @@ function registrarIpc(): void {
   ipcMain.handle('atualizacao:baixar', () => baixarAtualizacao())
   ipcMain.handle('atualizacao:instalar', () => instalarAtualizacao())
   ipcMain.handle('app:sair', () => app.quit())
+  ipcMain.handle('app:tema', (_e, modo: 'escuro' | 'claro' | 'sistema') => {
+    nativeTheme.themeSource = modo === 'escuro' ? 'dark' : modo === 'claro' ? 'light' : 'system'
+    for (const j of BrowserWindow.getAllWindows()) j.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#111214' : '#ffffff')
+  })
 }
 
 function criarBandeja(): void {

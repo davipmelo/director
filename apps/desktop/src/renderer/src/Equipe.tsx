@@ -43,7 +43,7 @@ export function Equipe() {
   const inativos = pessoas.filter((p) => !p.ativo)
 
   return (
-    <div className="mx-auto w-full max-w-3xl p-8">
+    <div className="w-full">
       {ehAdmin && <FormConvite aoConvidar={(email, papel) =>
         executar(
           () => supabase.from('convites').insert({ email, papel }),
