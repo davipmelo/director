@@ -67,7 +67,7 @@ const COLUNAS: { id: ColunaId; nome: string; padrao: boolean; largura: string }[
   { id: 'etapas', nome: 'Etapas', padrao: true, largura: 'w-24' },
   { id: 'entregas', nome: 'Entregas', padrao: false, largura: 'w-24' },
   { id: 'onde', nome: 'Onde está', padrao: true, largura: 'w-40' },
-  { id: 'backup', nome: 'Backup', padrao: false, largura: 'w-28' },
+  { id: 'backup', nome: 'Backup', padrao: false, largura: 'w-36' },
   { id: 'criado', nome: 'Criado em', padrao: false, largura: 'w-28' }
 ]
 
@@ -85,17 +85,22 @@ function lerLocal<T>(chave: string, padrao: T): T {
   }
 }
 
-type Backup = { texto: string; cor: string; peso: number }
+type Backup = { texto: string; cor: string; peso: number; dica: string }
 
 function situacaoBackup(p: ProjetoLista, copias: Copia[]): Backup {
   const presentes = copias.filter((c) => c.presente)
   const discos = new Set(presentes.map((c) => c.disco_id)).size
   const temArquivo = presentes.some((c) => c.papel === 'arquivo' && c.estado === 'completo')
-  if (discos === 0) return { texto: 'Sem cópia', cor: 'text-apagado', peso: 0 }
+  if (discos === 0) return { texto: 'Sem cópia', cor: 'text-apagado', peso: 0, dica: 'Nenhum disco tem este projeto.' }
   if (['entregue', 'arquivado'].includes(p.status) && !temArquivo)
-    return { texto: 'Falta arquivo', cor: 'text-orange-300', peso: 1 }
-  if (discos === 1) return { texto: 'Cópia única', cor: 'text-amber-300', peso: 2 }
-  return { texto: `${discos} cópias`, cor: 'text-emerald-300', peso: 3 }
+    return {
+      texto: 'Falta guardar no HD',
+      cor: 'text-orange-300',
+      peso: 1,
+      dica: 'Projeto entregue, mas ainda sem uma cópia completa num HD de arquivamento.'
+    }
+  if (discos === 1) return { texto: 'Cópia única', cor: 'text-amber-300', peso: 2, dica: 'Está em um disco só: se ele falhar, o projeto se perde.' }
+  return { texto: `${discos} cópias`, cor: 'text-emerald-300', peso: 3, dica: `Está em ${discos} discos.` }
 }
 
 /** Lista de projetos com busca, filtros, ordenação e colunas escolhidas por quem usa. */
@@ -280,7 +285,7 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
           </span>
         )
       case 'backup':
-        return <span className={`text-[12px] whitespace-nowrap ${p.backup.cor}`}>{p.backup.texto}</span>
+        return <span title={p.backup.dica} className={`text-[12px] whitespace-nowrap ${p.backup.cor}`}>{p.backup.texto}</span>
       case 'criado':
         return <span className="text-suave">{new Date(p.criado_em).toLocaleDateString('pt-BR')}</span>
     }
@@ -322,25 +327,25 @@ export function Projetos({ aoAbrir }: { aoAbrir: (id: string) => void }) {
 
       {mostrarFiltros && (
         <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-painel px-6 py-2">
-          <Seletor valor={filtroCliente} opcoes={clientes} aoMudar={setFiltroCliente} vazio="Todos os clientes" className="max-w-48" />
-          <Seletor valor={filtroTipo} opcoes={tipos.map((t) => ({ id: t.id, nome: t.nome }))} aoMudar={setFiltroTipo} vazio="Todos os tipos" />
+          <Seletor valor={filtroCliente} opcoes={clientes} aoMudar={setFiltroCliente} vazio="Clientes" className="max-w-48" />
+          <Seletor valor={filtroTipo} opcoes={tipos.map((t) => ({ id: t.id, nome: t.nome }))} aoMudar={setFiltroTipo} vazio="Tipos" />
           <Seletor<StatusProjeto>
             valor={filtroStatus}
             opcoes={STATUS_PROJETO.map((x) => ({ id: x.id, nome: x.nome }))}
             aoMudar={setFiltroStatus}
-            vazio="Todos os status"
+            vazio="Status"
           />
           <Seletor
             valor={filtroPessoa}
             opcoes={pessoas.map((p) => ({ id: p.id, nome: p.nome }))}
             aoMudar={setFiltroPessoa}
-            vazio="Todas as pessoas"
+            vazio="Pessoas"
           />
           <Seletor
             valor={filtroDisco}
             opcoes={s.discos.map((d) => ({ id: d.id, nome: d.nome }))}
             aoMudar={setFiltroDisco}
-            vazio="Todos os discos"
+            vazio="Discos"
           />
           {filtrosAtivos > 0 && (
             <button
