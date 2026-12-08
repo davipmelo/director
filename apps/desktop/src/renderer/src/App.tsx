@@ -7,6 +7,10 @@ import {
   IconeProjetos
 } from './icones'
 import { BotaoVerificar, FaixaAtualizacao, useAtualizacao } from './Atualizacao'
+import { useSessao } from './Sessao'
+import { ContaDesativada, Login } from './Login'
+import { Equipe } from './Equipe'
+import { Avatar } from './ui'
 
 type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe'
 
@@ -56,6 +60,15 @@ const PAGINAS: {
 ]
 
 export function App() {
+  const { carregando, sessao, perfil } = useSessao()
+  if (carregando) return <div className="arrastavel h-full" />
+  if (!sessao) return <Login />
+  if (!perfil || !perfil.ativo) return <ContaDesativada />
+  return <Principal />
+}
+
+function Principal() {
+  const { perfil, sair } = useSessao()
   const [pagina, setPagina] = useState<Pagina>('meu-trabalho')
   const [versao, setVersao] = useState('')
   const atualizacao = useAtualizacao()
@@ -115,6 +128,13 @@ export function App() {
         </nav>
 
         <div className="mt-auto flex flex-col gap-1 border-t border-borda p-2">
+          <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+            <Avatar nome={perfil!.nome} tamanho={20} />
+            <div className="min-w-0 flex-1 truncate">{perfil!.nome}</div>
+            <button onClick={sair} className="text-[12px] text-apagado hover:text-texto">
+              Sair
+            </button>
+          </div>
           <BotaoVerificar atualizacao={atualizacao} />
           <div className="px-2.5 pb-1 text-[11px] text-apagado">Versão {versao}</div>
         </div>
@@ -128,6 +148,11 @@ export function App() {
 
         <FaixaAtualizacao atualizacao={atualizacao} />
 
+        {pagina === 'equipe' ? (
+          <section className="flex-1 overflow-auto">
+            <Equipe />
+          </section>
+        ) : (
         <section className="flex flex-1 items-center justify-center p-10">
           <div className="max-w-md text-center">
             <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-borda bg-painel">
@@ -140,6 +165,7 @@ export function App() {
             </span>
           </div>
         </section>
+        )}
       </main>
     </div>
   )
