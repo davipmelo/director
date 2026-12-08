@@ -1,7 +1,6 @@
 // Barra da esquerda: tudo por onde dá para navegar, sempre com a contagem ao lado.
 import { useState, type ReactNode } from 'react'
 import { STATUS_ATIVOS } from '@director/core'
-import { useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
 import { mesmaFonte, useNavegacao, type ChaveAtencao, type Fonte } from './navegacao'
@@ -14,13 +13,11 @@ import { LIMITE_LIVRE } from '@director/core'
 import {
   IconeAlertas,
   IconeAndamento,
-  IconeCliente,
   IconeDiscos,
   IconeEngrenagem,
   IconeEntregue,
   IconeMeuTrabalho,
   IconeSeta,
-  IconeTipo,
   IconeTodos
 } from './icones'
 import type { Atualizacao } from './Atualizacao'
@@ -36,7 +33,6 @@ function lerAbertos(): Record<string, boolean> {
 
 export function Lateral({ atualizacao, versao }: { atualizacao: Atualizacao; versao: string }) {
   const { perfil, sair } = useSessao()
-  const { tipos } = useEquipe()
   const n = useNavegacao()
   const s = useSincronizacao()
   const a = useAlertas()
@@ -78,10 +74,6 @@ export function Lateral({ atualizacao, versao }: { atualizacao: Atualizacao; ver
   ]
   const totalAtencao = atencao.filter((x) => x.forte).reduce((t, x) => t + x.qtd, 0)
 
-  // Clientes e tipos que têm projetos.
-  const clientes = [...new Map(lista.filter((p) => p.cliente).map((p) => [p.cliente_id, p.cliente!.nome])).entries()]
-    .map(([id, nome]) => ({ id, nome }))
-    .sort((x, y) => x.nome.localeCompare(y.nome))
   const novosVolumes = s.volumes.filter(
     (v) => !s.ignorados.includes(v.uuid) && (!v.identificacao || !s.discos.some((d) => d.id === v.identificacao!.id))
   )
@@ -93,7 +85,7 @@ export function Lateral({ atualizacao, versao }: { atualizacao: Atualizacao; ver
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-4">
-        <Grupo titulo="Projetos">
+        <Grupo titulo="Projetos" aberto={aberto('projetos')} aoAlternar={() => alternar('projetos')}>
           <Item fonte={{ t: 'todos' }} icone={<IconeTodos />} nome="Todos" qtd={conta({ t: 'todos' })} atalho={`${tecla}1`} />
           <Item fonte={{ t: 'andamento' }} icone={<IconeAndamento />} nome="Em andamento" qtd={conta({ t: 'andamento' })} atalho={`${tecla}2`} />
           <Item fonte={{ t: 'comigo' }} icone={<IconeMeuTrabalho />} nome="Comigo" qtd={comigo} atalho={`${tecla}3`}>
@@ -164,21 +156,6 @@ export function Lateral({ atualizacao, versao }: { atualizacao: Atualizacao; ver
           )}
         </Grupo>
 
-        {clientes.length > 0 && (
-          <Grupo titulo="Clientes" aberto={aberto('clientes')} aoAlternar={() => alternar('clientes')}>
-            {clientes.map((c) => (
-              <Item key={c.id} fonte={{ t: 'cliente', id: c.id }} icone={<IconeCliente />} nome={c.nome} qtd={conta({ t: 'cliente', id: c.id })} />
-            ))}
-          </Grupo>
-        )}
-
-        {tipos.length > 0 && (
-          <Grupo titulo="Tipos" aberto={aberto('tipos')} aoAlternar={() => alternar('tipos')}>
-            {tipos.map((t) => (
-              <Item key={t.id} fonte={{ t: 'tipo', id: t.id }} icone={<IconeTipo />} nome={t.nome} qtd={conta({ t: 'tipo', id: t.id })} />
-            ))}
-          </Grupo>
-        )}
       </nav>
 
       <div className="flex shrink-0 flex-col gap-0.5 border-t border-borda p-2">
@@ -254,12 +231,14 @@ function Grupo({
       <button
         onClick={aoAlternar}
         disabled={!aoAlternar}
-        className="group flex w-full items-center gap-1.5 px-2.5 pt-1 pb-1 text-left text-[11px] font-semibold tracking-wide text-apagado uppercase"
+        title={aoAlternar ? (aberto ? 'Recolher' : 'Mostrar') : undefined}
+        className="flex w-full items-center gap-1.5 rounded px-2.5 pt-1 pb-1 text-left text-[11px] font-semibold tracking-wide text-apagado uppercase hover:text-suave"
       >
-        <span className="flex-1">{titulo}</span>
+        <span>{titulo}</span>
         {detalhe}
+        <span className="flex-1" />
         {aoAlternar && (
-          <span className={`opacity-0 transition group-hover:opacity-100 ${aberto ? 'rotate-90' : ''}`}>
+          <span className={`transition-transform ${aberto ? 'rotate-90' : ''}`}>
             <IconeSeta />
           </span>
         )}

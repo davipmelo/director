@@ -15,13 +15,17 @@ export type Fonte =
   | { t: 'disco'; id: string }
   | { t: 'volume'; caminho: string } // disco conectado que ainda não foi registrado
 
-export type Visao = 'lista' | 'cartoes' | 'quadro'
+export type Visao = 'lista' | 'quadro'
 
 type Navegacao = {
   fonte: Fonte
   irPara: (f: Fonte) => void
   projetoId: string | null
   selecionar: (id: string | null) => void
+  /** Modo foco: o projeto selecionado ocupa o meio da janela. */
+  foco: boolean
+  abrir: (id: string) => void
+  sairDoFoco: () => void
   visao: Visao
   setVisao: (v: Visao) => void
   abaDisco: 'projetos' | 'pastas'
@@ -50,31 +54,44 @@ export const mesmaFonte = (a: Fonte, b: Fonte) => JSON.stringify(a) === JSON.str
 export function ProvedorNavegacao({ children }: { children: ReactNode }) {
   const [fonte, setFonte] = useState<Fonte>(() => {
     const f = lerLocal<Fonte>('director:fonte', { t: 'todos' })
-    return f.t === 'volume' ? { t: 'andamento' } : f
+    return ['volume', 'cliente', 'tipo'].includes(f.t) ? { t: 'todos' } : f
   })
   const [projetoId, setProjetoId] = useState<string | null>(null)
-  const [visao, setVisao] = useState<Visao>(() => lerLocal('director:visao', 'lista' as Visao))
+  const [foco, setFoco] = useState(false)
+  const [visao, setVisao] = useState<Visao>(() => (lerLocal<string>('director:visao', 'quadro') === 'lista' ? 'lista' : 'quadro'))
   const [abaDisco, setAbaDisco] = useState<'projetos' | 'pastas'>('projetos')
-  const [painelAberto, setPainelAberto] = useState(() => lerLocal('director:painel', true))
+  // O painel da direita lembra se fica aberto separado para a lista e para o quadro
+  // (no quadro ele começa fechado, para sobrar espaço para as colunas).
+  const [paineis, setPaineis] = useState<Record<Visao, boolean>>(() => lerLocal('director:paineis', { lista: true, quadro: false }))
+  const painelAberto = paineis[visao]
+  const setPainelAberto = (v: boolean) => setPaineis((x) => ({ ...x, [visao]: v }))
   const [prefsAbertas, setPrefsAbertas] = useState(false)
   const [criando, setCriando] = useState(false)
 
   useEffect(() => localStorage.setItem('director:fonte', JSON.stringify(fonte)), [fonte])
   useEffect(() => localStorage.setItem('director:visao', JSON.stringify(visao)), [visao])
-  useEffect(() => localStorage.setItem('director:painel', JSON.stringify(painelAberto)), [painelAberto])
+  useEffect(() => localStorage.setItem('director:paineis', JSON.stringify(paineis)), [paineis])
 
   const valor: Navegacao = {
     fonte,
     irPara: (f) => {
       setFonte(f)
       setProjetoId(null)
+      setFoco(false)
       setAbaDisco('projetos')
     },
     projetoId,
     selecionar: (id) => {
       setProjetoId(id)
-      if (id) setPainelAberto(true)
+      if (!id) setFoco(false)
+      else if (!foco) setPainelAberto(true)
     },
+    foco: foco && !!projetoId,
+    abrir: (id) => {
+      setProjetoId(id)
+      setFoco(true)
+    },
+    sairDoFoco: () => setFoco(false),
     visao,
     setVisao,
     abaDisco,

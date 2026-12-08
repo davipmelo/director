@@ -37,14 +37,14 @@ type ProjetoCompleto = TProjeto & {
   referencias: Referencia[]
 }
 
-type AbaPainel = 'geral' | 'mural' | 'referencias'
-
-/** Painel da direita com um projeto: cabeçalho, campos, onde está, etapas, entregas, mural e referências. */
-export function PainelProjeto({ id, aoFechar }: { id: string; aoFechar: () => void }) {
+/**
+ * O projeto aberto no meio da janela (modo foco). Com espaço, fica em duas colunas:
+ * dados, onde está, etapas, entregas e referências à esquerda; o mural à direita.
+ */
+export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => void }) {
   const { perfil } = useSessao()
   const h = useHistorico()
   const [erro, setErro] = useState<string | null>(null)
-  const [aba, setAba] = useState<AbaPainel>('geral')
 
   const { dados: p, erro: erroCarga, recarregar } = useConsulta<ProjetoCompleto>(
     () =>
@@ -93,64 +93,41 @@ export function PainelProjeto({ id, aoFechar }: { id: string; aoFechar: () => vo
   const pasta =
     p.gravacao_inicio && p.cliente ? nomeDePasta(dataLocal(p.gravacao_inicio), p.cliente.nome, p.nome) : null
 
-  const abas: [AbaPainel, string, number | null][] = [
-    ['geral', 'Geral', null],
-    ['mural', 'Mural', qtdComentarios ?? null],
-    ['referencias', 'Referências', p.referencias.length]
-  ]
-
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* Cabeçalho */}
-      <div className="shrink-0 px-5 pt-4">
-        <div className="mb-1 flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[12px] text-apagado">{p.cliente?.nome}</span>
-          <button onClick={aoFechar} title="Fechar (Esc)" className="rounded px-1 text-apagado hover:bg-elevado hover:text-texto">
-            ✕
-          </button>
-        </div>
-        <TextoEditavel
-          valor={p.nome}
-          aoSalvar={(nome) => nome.trim() && salvarProjeto({ nome: nome.trim() })}
-          className="mb-3 text-[18px] leading-snug font-semibold tracking-tight"
-        />
-        <div className="mb-3 flex items-center gap-2">
-          <Seletor<StatusProjeto>
-            valor={p.status}
-            className={classeStatus(p.status)}
-            opcoes={STATUS_PROJETO.map((s) => ({ id: s.id, nome: s.nome }))}
-            aoMudar={(v) => v && salvarProjeto({ status: v })}
-          />
-          <SeloPrazo iso={prazo} vazio="sem prazo" />
-        </div>
-        <div className="flex gap-4 border-b border-borda">
-          {abas.map(([idAba, nome, qtd]) => (
-            <button
-              key={idAba}
-              onClick={() => setAba(idAba)}
-              className={`-mb-px border-b-2 pb-2 ${aba === idAba ? 'border-destaque text-texto' : 'border-transparent text-suave hover:text-texto'}`}
-            >
-              {nome}
-              {qtd ? <span className="ml-1 text-apagado">{qtd}</span> : null}
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="@container h-full">
+      <div className="h-full overflow-y-auto @3xl:flex @3xl:overflow-hidden">
+        {/* Coluna principal */}
+        <div className="min-w-0 @3xl:flex-1 @3xl:overflow-y-auto">
+          <div className="mx-auto max-w-[760px] px-8 pt-6 pb-10">
+            <div className="mb-1 text-[12px] text-apagado">{p.cliente?.nome}</div>
+            <TextoEditavel
+              valor={p.nome}
+              aoSalvar={(nome) => nome.trim() && salvarProjeto({ nome: nome.trim() })}
+              className="mb-3 text-[22px] leading-snug font-semibold tracking-tight"
+            />
+            <div className="mb-6 flex flex-wrap items-center gap-2">
+              <Seletor<StatusProjeto>
+                valor={p.status}
+                className={classeStatus(p.status)}
+                opcoes={STATUS_PROJETO.map((s) => ({ id: s.id, nome: s.nome }))}
+                aoMudar={(v) => v && salvarProjeto({ status: v })}
+              />
+              <SeloPrazo iso={prazo} vazio="sem prazo" />
+            </div>
 
-      {erro && (
-        <div className="px-5 pt-3">
-          <Mensagem tipo="erro">{erro}</Mensagem>
-        </div>
-      )}
+            {erro && (
+              <div className="mb-4">
+                <Mensagem tipo="erro">{erro}</Mensagem>
+              </div>
+            )}
 
-      {/* Conteúdo da aba */}
-      <div className="min-h-0 flex-1 overflow-auto">
-        {aba === 'geral' && (
-          <div className="px-5 pt-4 pb-8">
             <Cabecalho p={p} pasta={pasta} salvar={salvarProjeto} />
-            <Copias projeto={{ id, nome: p.nome, status: p.status }} />
             <Etapas projetoId={id} etapas={etapas} salvar={(e, c) => salvar('etapas', e, c)} aoErro={aposEscrever} />
             <Entregas projetoId={id} entregas={entregas} salvar={(e, c) => salvar('entregas', e, c)} aoErro={aposEscrever} />
+            <Copias projeto={{ id, nome: p.nome, status: p.status }} />
+            <div className="mt-5">
+              <Referencias projetoId={id} referencias={p.referencias} aoErro={aposEscrever} />
+            </div>
             {perfil?.papel === 'admin' && (
               <div className="mt-10 border-t border-borda pt-3 text-[12px] text-apagado">
                 Admin:{' '}
@@ -168,13 +145,15 @@ export function PainelProjeto({ id, aoFechar }: { id: string; aoFechar: () => vo
               </div>
             )}
           </div>
-        )}
-        {aba === 'mural' && <Mural projetoId={id} />}
-        {aba === 'referencias' && (
-          <div className="px-5 pt-4 pb-8">
-            <Referencias projetoId={id} referencias={p.referencias} aoErro={aposEscrever} />
+        </div>
+
+        {/* Mural ao lado */}
+        <div className="border-t border-borda bg-lateral @3xl:w-[360px] @3xl:shrink-0 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l">
+          <div className="px-5 pt-5 pb-1 text-[11px] font-semibold tracking-wide text-apagado uppercase">
+            Mural {qtdComentarios ? <span className="font-normal">{qtdComentarios}</span> : null}
           </div>
-        )}
+          <Mural projetoId={id} />
+        </div>
       </div>
     </div>
   )
