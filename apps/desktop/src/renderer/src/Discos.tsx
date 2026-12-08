@@ -162,6 +162,12 @@ function CartaoDisco({
   const s = useSincronizacao()
   const { porId } = useEquipe()
   const [tudo, setTudo] = useState(false)
+  const chaveRecolhido = `director:disco-recolhido:${d.id}`
+  const [recolhido, setRecolhido] = useState(() => localStorage.getItem(chaveRecolhido) === '1')
+  const alternar = () => {
+    localStorage.setItem(chaveRecolhido, recolhido ? '0' : '1')
+    setRecolhido(!recolhido)
+  }
   const conectado = !!s.volumeDoDisco(d.id)
   const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome : null
   const lotando = d.capacidade_bytes && d.livre_bytes !== null && d.livre_bytes / d.capacidade_bytes < LIMITE_LIVRE
@@ -174,10 +180,17 @@ function CartaoDisco({
   const total = s.copias.filter((c) => c.disco_id === d.id && c.presente).length
   if (termo && copias.length === 0) return null
   const mostradas = tudo || termo ? copias : copias.slice(0, MOSTRAR_POR_DISCO)
+  const aberto = !recolhido || !!termo
 
   return (
     <div className={`overflow-hidden rounded-lg border border-borda bg-painel ${d.status !== 'ativo' ? 'opacity-60' : ''}`}>
-      <button onClick={aoAbrir} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-elevado/50">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={aoAbrir}
+        onKeyDown={(e) => e.key === 'Enter' && aoAbrir()}
+        className="flex w-full cursor-default items-center gap-4 px-4 py-3 text-left hover:bg-elevado/50"
+      >
         <span
           className={`h-2 w-2 shrink-0 rounded-full ${conectado ? 'bg-emerald-400' : 'bg-borda'}`}
           title={conectado ? 'Conectado neste Mac' : 'Não conectado aqui'}
@@ -199,9 +212,17 @@ function CartaoDisco({
             {lotando && ' · lotando'}
           </div>
         </div>
-        <div className="w-28 shrink-0 text-right text-[12px] whitespace-nowrap text-suave">
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            alternar()
+          }}
+          title={aberto ? 'Recolher a lista de projetos' : 'Mostrar a lista de projetos'}
+          className="flex w-32 shrink-0 items-center justify-end gap-1.5 rounded-md px-2 py-1 text-[12px] whitespace-nowrap text-suave hover:bg-elevado hover:text-texto"
+        >
           {total} {total === 1 ? 'projeto' : 'projetos'}
-        </div>
+          <span className={`text-[10px] transition-transform ${aberto ? 'rotate-180' : ''}`}>▾</span>
+        </button>
         <div className="w-40 shrink-0 text-right text-[12px] whitespace-nowrap text-apagado">
           {conectado ? (
             <span className="text-emerald-300">conectado agora</span>
@@ -210,9 +231,9 @@ function CartaoDisco({
           )}
         </div>
         <span className="shrink-0 text-apagado">›</span>
-      </button>
+      </div>
 
-      {mostradas.length > 0 && (
+      {aberto && mostradas.length > 0 && (
         <div className="grid grid-cols-2 gap-x-6 border-t border-borda/70 bg-fundo/40 px-4 py-2">
           {mostradas.map(({ c, p }) => (
             <button
@@ -234,7 +255,7 @@ function CartaoDisco({
           ))}
         </div>
       )}
-      {!termo && copias.length > MOSTRAR_POR_DISCO && (
+      {aberto && !termo && copias.length > MOSTRAR_POR_DISCO && (
         <button
           onClick={() => setTudo(!tudo)}
           className="w-full border-t border-borda/70 px-4 py-1.5 text-left text-[12px] text-suave hover:bg-elevado/50 hover:text-texto"
@@ -242,7 +263,7 @@ function CartaoDisco({
           {tudo ? 'Mostrar menos' : `Ver todos os ${copias.length} projetos`}
         </button>
       )}
-      {total === 0 && (
+      {aberto && total === 0 && (
         <div className="border-t border-borda/70 px-4 py-2 text-[12px] text-apagado">
           Nenhuma pasta vinculada ainda.{conectado ? ' Abra o disco para vincular.' : ''}
         </div>

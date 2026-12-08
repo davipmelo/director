@@ -1,5 +1,5 @@
 // Peças de interface reutilizadas nas telas.
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { StatusEntrega, StatusEtapa, StatusProjeto } from '@director/core'
 
 export function Botao({
@@ -53,19 +53,37 @@ export function Campo({
   autoComplete?: string
   placeholder?: string
 }) {
+  const [ver, setVer] = useState(false)
+  const senha = tipo === 'password'
   return (
     <label className="flex flex-col gap-1.5">
       {rotulo && <span className="text-[12px] text-suave">{rotulo}</span>}
-      <input
-        type={tipo}
-        value={valor}
-        onChange={(e) => aoMudar(e.target.value)}
-        autoFocus={autoFocus}
-        autoComplete={autoComplete}
-        placeholder={placeholder}
-        spellCheck={false}
-        className="rounded-md border border-borda bg-painel px-3 py-2 text-texto outline-none transition select-text placeholder:text-apagado focus:border-destaque/70"
-      />
+      <div className="relative">
+        <input
+          type={senha && ver ? 'text' : tipo}
+          value={valor}
+          onChange={(e) => aoMudar(e.target.value)}
+          autoFocus={autoFocus}
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+          spellCheck={false}
+          className={`w-full rounded-md border border-borda bg-painel py-2 pl-3 text-texto outline-none transition select-text placeholder:text-apagado focus:border-destaque/70 ${senha ? 'pr-16' : 'pr-3'}`}
+        />
+        {senha && (
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.preventDefault()
+              setVer(!ver)
+            }}
+            title={ver ? 'Ocultar senha' : 'Mostrar senha'}
+            className="absolute inset-y-0 right-1 my-1 rounded px-2 text-[12px] text-apagado hover:bg-elevado hover:text-texto"
+          >
+            {ver ? 'Ocultar' : 'Mostrar'}
+          </button>
+        )}
+      </div>
     </label>
   )
 }

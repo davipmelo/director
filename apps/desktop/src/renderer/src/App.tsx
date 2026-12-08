@@ -31,12 +31,10 @@ const PAGINAS: {
   descricao: string
   fase: string
   cor: string
-  ponto: string
 }[] = [
   {
     id: 'meu-trabalho',
     cor: 'text-sky-400',
-    ponto: 'bg-sky-400',
     nome: 'Meu trabalho',
     icone: IconeMeuTrabalho,
     descricao:
@@ -46,7 +44,6 @@ const PAGINAS: {
   {
     id: 'projetos',
     cor: 'text-violet-400',
-    ponto: 'bg-violet-400',
     nome: 'Projetos',
     icone: IconeProjetos,
     descricao: 'Lista de jobs com filtros por cliente, tipo, status e responsável.',
@@ -55,7 +52,6 @@ const PAGINAS: {
   {
     id: 'discos',
     cor: 'text-teal-400',
-    ponto: 'bg-teal-400',
     nome: 'Discos',
     icone: IconeDiscos,
     descricao: 'HDs e SSDs com espaço livre, último uso e os projetos que cada um guarda.',
@@ -64,7 +60,6 @@ const PAGINAS: {
   {
     id: 'alertas',
     cor: 'text-red-400',
-    ponto: 'bg-red-400',
     nome: 'Alertas',
     icone: IconeAlertas,
     descricao: 'Projetos com cópia única, cópias divergentes e sugestões de limpeza dos SSDs.',
@@ -73,7 +68,6 @@ const PAGINAS: {
   {
     id: 'equipe',
     cor: 'text-amber-400',
-    ponto: 'bg-amber-400',
     nome: 'Equipe',
     icone: IconeEquipe,
     descricao: 'Convites, papéis (admin e membro) e desativação de pessoas.',
@@ -82,7 +76,6 @@ const PAGINAS: {
   {
     id: 'ajustes',
     cor: 'text-zinc-400',
-    ponto: 'bg-zinc-400',
     nome: 'Ajustes',
     icone: IconeAjustes,
     descricao: 'Minha conta, clientes e modelos de etapas.',
@@ -197,7 +190,6 @@ function Principal() {
       {/* Conteúdo */}
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="arrastavel flex h-12 shrink-0 items-center border-b border-borda px-6">
-          <span className={`mr-2.5 h-2 w-2 rounded-full ${atual.ponto}`} />
           <h1 className="text-[14px] font-semibold">{atual.nome}</h1>
         </header>
 

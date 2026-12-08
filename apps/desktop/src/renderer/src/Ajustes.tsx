@@ -173,7 +173,7 @@ function Clientes() {
       />
       <div className="divide-y divide-borda/60 overflow-hidden rounded-md border border-borda">
         {clientes.map((c) => (
-          <div key={c.id} className="group flex items-center gap-3 px-3 py-2">
+          <div key={c.id} className="group relative flex min-h-11 items-center gap-3 px-3 py-1.5">
             {editando === c.id ? (
               <>
                 <input
@@ -194,10 +194,10 @@ function Clientes() {
             ) : (
               <>
                 <span className="min-w-0 flex-1 truncate">{c.nome}</span>
-                <span className="text-[12px] text-apagado">
+                <span className="shrink-0 text-right text-[12px] whitespace-nowrap text-apagado group-hover:invisible">
                   {qtd(c)} {qtd(c) === 1 ? 'projeto' : 'projetos'}
                 </span>
-                <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
+                <div className="absolute inset-y-0 right-3 hidden items-center gap-1 group-hover:flex">
                   <Botao
                     onClick={() => {
                       setEditando(c.id)
