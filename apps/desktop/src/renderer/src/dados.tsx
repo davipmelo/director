@@ -5,6 +5,9 @@ import { supabase } from './supabase'
 
 let contadorCanal = 0
 
+/** Evento que pede a todas as telas para recarregar os dados. */
+export const EVENTO_RECARREGAR = 'director:recarregar'
+
 /** Chama `aoMudar` sempre que qualquer uma das tabelas mudar no banco (por qualquer pessoa). */
 export function useTempoReal(tabelas: string[], aoMudar: () => void): void {
   const ref = useRef(aoMudar)
@@ -53,6 +56,13 @@ export function useConsulta<T>(
     recarregar()
   }, [recarregar])
   useTempoReal(tabelas, recarregar)
+  // Depois de desfazer/refazer, recarrega na hora (sem esperar o aviso do tempo real).
+  useEffect(() => {
+    if (!tabelas.length) return
+    window.addEventListener(EVENTO_RECARREGAR, recarregar)
+    return () => window.removeEventListener(EVENTO_RECARREGAR, recarregar)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recarregar, tabelas.join(',')])
 
   return { dados, erro, recarregar }
 }

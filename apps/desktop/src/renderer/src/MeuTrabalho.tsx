@@ -8,7 +8,7 @@ import {
   type StatusEntrega
 } from '@director/core'
 import { supabase } from './supabase'
-import { escrever, useConsulta } from './dados'
+import { useConsulta } from './dados'
 import { useSessao } from './Sessao'
 import { Botao, Mensagem, Pilula, Seletor, corPrazo, Secao, classeStatus } from './ui'
 import { useState } from 'react'
