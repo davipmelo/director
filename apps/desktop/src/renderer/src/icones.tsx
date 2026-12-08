@@ -57,3 +57,71 @@ export const IconeAjustes = (p: Props) => (
     <circle cx="5.5" cy="11.5" r="1.5" />
   </svg>
 )
+export const IconeLista = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <path d="M5.5 4h8M5.5 8h8M5.5 12h8" />
+    <path d="M2.5 4h.1M2.5 8h.1M2.5 12h.1" />
+  </svg>
+)
+export const IconeCartoes = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <rect x="2" y="2.5" width="5" height="5" rx="1.2" />
+    <rect x="9" y="2.5" width="5" height="5" rx="1.2" />
+    <rect x="2" y="9" width="5" height="5" rx="1.2" />
+    <rect x="9" y="9" width="5" height="5" rx="1.2" />
+  </svg>
+)
+export const IconeQuadro = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <rect x="2" y="2.5" width="3.3" height="11" rx="1" />
+    <rect x="6.4" y="2.5" width="3.3" height="7" rx="1" />
+    <rect x="10.8" y="2.5" width="3.3" height="9" rx="1" />
+  </svg>
+)
+export const IconePainel = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <rect x="2" y="2.5" width="12" height="11" rx="2" />
+    <path d="M10 2.5v11" />
+  </svg>
+)
+export const IconeTodos = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <rect x="2" y="2.5" width="12" height="11" rx="2" />
+    <path d="M2 6h12M6 6v7.5" />
+  </svg>
+)
+export const IconeAndamento = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M8 4.5V8l2.3 1.5" />
+  </svg>
+)
+export const IconeEntregue = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <path d="M2.5 5.5L8 2.5l5.5 3v5L8 13.5l-5.5-3v-5z" />
+    <path d="M5.5 8l1.8 1.8L10.8 6.4" />
+  </svg>
+)
+export const IconeCliente = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <path d="M3 13.5V4.5l5-2 5 2v9" />
+    <path d="M6 13.5v-3h4v3M6 6.5h.1M10 6.5h.1" />
+  </svg>
+)
+export const IconeTipo = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <path d="M2.5 8.6V3.2c0-.4.3-.7.7-.7h5.4l5 5-5.8 5.8-5.3-4.7z" />
+    <circle cx="5.5" cy="5.5" r="0.8" fill="currentColor" />
+  </svg>
+)
+export const IconeEngrenagem = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <circle cx="8" cy="8" r="2.2" />
+    <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1" />
+  </svg>
+)
+export const IconeSeta = (p: Props) => (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className={p.className}>
+    <path d="M3.5 2l3 3-3 3" />
+  </svg>
+)

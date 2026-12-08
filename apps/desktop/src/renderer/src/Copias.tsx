@@ -45,7 +45,7 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
   return (
     <>
       {(problemas.length > 0 || erro) && (
-        <div className="mt-8 flex flex-col gap-1">
+        <div className="mt-5 flex flex-col gap-1">
           {problemas.map((p) => (
             <Mensagem key={p} tipo="aviso">
               {p}
@@ -55,7 +55,7 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
         </div>
       )}
       <Secao
-        className={problemas.length > 0 || erro ? 'mt-2' : 'mt-8'}
+        className={problemas.length > 0 || erro ? 'mt-2' : 'mt-5'}
         titulo="Onde está"
         detalhe={`${copias.filter((c) => c.presente).length} ${copias.length === 1 ? 'cópia' : 'cópias'}`}
         acoes={s.disponivel && <Botao onClick={() => setVinculando(true)}>Vincular pasta…</Botao>}
@@ -76,7 +76,8 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                 <span className="truncate font-medium">{disco?.nome ?? '…'}</span>
                 {conectado && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" title="Conectado agora" />}
                 {!c.presente && <span className="shrink-0 text-[11px] text-red-300">pasta não encontrada</span>}
-                <div className="flex-1" />
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
                 <Seletor<PapelCopia>
                   valor={c.papel}
                   opcoes={[
@@ -100,14 +101,14 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                   parte
                 </label>
               </div>
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-apagado">
-                <span className="min-w-0 flex-1 truncate font-mono" title={c.caminho_relativo}>
-                  {c.caminho_relativo}
-                </span>
+              <div className="mt-1.5 truncate font-mono text-[11px] text-apagado" title={c.caminho_relativo}>
+                {c.caminho_relativo}
+              </div>
+              <div className="mt-0.5 text-[11px] text-apagado">
                 {medindoAgora ? (
-                  <span className="shrink-0 text-destaque">conferindo…</span>
+                  <span className="text-destaque">conferindo…</span>
                 ) : (
-                  <span className="shrink-0 whitespace-nowrap">
+                  <span>
                     <span className="text-suave">{tamanhoLegivel(c.tamanho_bytes)}</span>
                     {c.qtd_arquivos !== null && ` · ${c.qtd_arquivos.toLocaleString('pt-BR')} arquivos`}
                     {' · '}conferido {quando(c.verificado_em)}
