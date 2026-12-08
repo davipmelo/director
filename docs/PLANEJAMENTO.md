@@ -291,6 +291,10 @@ Telas imaginadas para a v1:
 4. **Alertas/Backups:** projetos com cópia única, cópias divergentes, sugestões de limpeza.
 5. **Busca global:** "onde está o projeto X?" (atalho de teclado).
 6. **Equipe (admin):** convites, papéis, desativar usuário.
+7. **Meu trabalho:** tela inicial de cada pessoa (decidido). Mostra:
+   - **minhas** etapas e entregas abertas, ordenadas por prazo, com "feito" a um clique;
+   - **"Sem dono"**: etapas e entregas sem responsável dos projetos ativos, com botão **"Eu faço"** para a pessoa se atribuir. Hoje as tarefas muitas vezes não são distribuídas por ninguém ("freestyle"), então o app incentiva cada um a **pegar** o que vai fazer, em vez de depender de alguém atribuir;
+   - na tela do projeto, o gestor vê quantas etapas/entregas estão sem dono, com destaque quando o prazo está perto.
 
 ## 10. Escopo da v1
 
@@ -299,6 +303,7 @@ Telas imaginadas para a v1:
 - projetos com etapas (incluindo as automáticas), entregas, modelos, referências por link e mural;
 - discos (no Mac): registro, detecção automática, espaço livre, vínculo de pastas, cópias (inclusive divididas), conferência por tamanho/quantidade, alertas;
 - app no Windows para acompanhar, sem a parte de discos;
+- tela "Meu trabalho" (com "Sem dono" e "Eu faço");
 - busca global;
 - tempo real;
 - instaladores Mac/Windows via GitHub Actions, com checagem de atualização ao abrir e botão "Verificar atualizações";
@@ -319,9 +324,9 @@ Telas imaginadas para a v1:
 
 ## 12. Pendências (perguntas em aberto)
 
-- **P5.** Tela "Meu trabalho" (etapas e entregas atribuídas a mim, por prazo) na v1? Em discussão: o mantenedor ainda não está convencido.
+- **P6.** Notificações do macOS na v1? Proposta mínima: só quando alguém atribui algo a você e quando uma entrega sua volta do cliente com alteração.
 
-Já decididas: permissões de admin; o que o Monday tinha de campos (usado só como referência); padrão de nome de pasta; projetos divididos em mais de um disco; equipe só no Mac; etapas e entregas separadas; status manual e sua lista; avaliações fora; nomes curtos de disco; sem conta Apple por agora, com checagem de atualização ao abrir e botão (3.1); acervo de projetos antigos (7.6); app na barra de menus abrindo com o Mac (7.4).
+Já decididas: tela "Meu trabalho" com "Sem dono" e "Eu faço" (seção 9); permissões de admin; o que o Monday tinha de campos (usado só como referência); padrão de nome de pasta; projetos divididos em mais de um disco; equipe só no Mac; etapas e entregas separadas; status manual e sua lista; avaliações fora; nomes curtos de disco; sem conta Apple por agora, com checagem de atualização ao abrir e botão (3.1); acervo de projetos antigos (7.6); app na barra de menus abrindo com o Mac (7.4).
 
 ## 13. Roteiro sugerido
 
