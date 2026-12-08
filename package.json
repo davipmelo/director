@@ -1,0 +1,18 @@
+{
+  "name": "director-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w director",
+    "build": "npm run build -w director",
+    "typecheck": "npm run typecheck -w director",
+    "dist:mac": "npm run dist:mac -w director",
+    "dist:win": "npm run dist:win -w director"
+  },
+  "allowScripts": {
+    "electron-winstaller": false
+  }
+}

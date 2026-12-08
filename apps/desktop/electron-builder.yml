@@ -1,0 +1,36 @@
+# Configuração dos instaladores (Mac e Windows).
+appId: br.director.app
+productName: Director
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asarUnpack: []
+publish:
+  provider: github
+  owner: davipmelo
+  repo: director
+  releaseType: release
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  # Sem conta Apple por enquanto: assinatura "ad-hoc" (necessária em Macs com chip Apple).
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+dmg:
+  artifactName: Director-${version}-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  artifactName: Director-Setup-${version}.${ext}
+  oneClick: true
+  perMachine: false
