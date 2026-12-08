@@ -3,7 +3,7 @@ import { tamanhoLegivel, type Copia, type EstadoCopia, type PapelCopia } from '@
 import { supabase } from './supabase'
 import { escrever, useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
-import { Botao, Mensagem, PilulaTipo, Seletor, quando } from './ui'
+import { Botao, Mensagem, PilulaTipo, Secao, Seletor, quando } from './ui'
 import { ModalEscolherPasta } from './Discos'
 
 /** Problemas de backup de um projeto, a partir das cópias. */
@@ -41,38 +41,35 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
   }
 
   return (
-    <section className="mt-8">
-      <div className="mb-2 flex items-center gap-2">
-        <span className="h-3 w-1 rounded-full bg-teal-400" />
-        <h2 className="font-medium">Onde está</h2>
-        <span className="text-apagado">{copias.filter((c) => c.presente).length} {copias.length === 1 ? 'cópia' : 'cópias'}</span>
-        <div className="flex-1" />
-        {s.disponivel && <Botao onClick={() => setVinculando(true)}>Vincular pasta…</Botao>}
-      </div>
-
-      {problemas.length > 0 && (
-        <div className="mb-2 flex flex-col gap-1">
+    <>
+      {(problemas.length > 0 || erro) && (
+        <div className="mt-8 flex flex-col gap-1">
           {problemas.map((p) => (
             <Mensagem key={p} tipo="aviso">
               {p}
             </Mensagem>
           ))}
+          {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
         </div>
       )}
-      {erro && <div className="mb-2"><Mensagem tipo="erro">{erro}</Mensagem></div>}
-
-      <div className="overflow-hidden rounded-lg border border-borda bg-painel">
+      <Secao
+        cor="teal"
+        className={problemas.length > 0 || erro ? 'mt-2' : 'mt-8'}
+        titulo="Onde está"
+        detalhe={`${copias.filter((c) => c.presente).length} ${copias.length === 1 ? 'cópia' : 'cópias'}`}
+        acoes={s.disponivel && <Botao onClick={() => setVinculando(true)}>Vincular pasta…</Botao>}
+      >
         {copias.length === 0 && (
           <div className="p-4 text-suave">
             Ainda não sabemos em que disco está este projeto. Conecte o disco e use "Vincular pasta…".
           </div>
         )}
-        {copias.map((c) => {
+      {copias.map((c) => {
           const disco = s.discos.find((d) => d.id === c.disco_id)
           const conectado = disco ? !!s.volumeDoDisco(disco.id) : false
           const medindoAgora = s.medindo?.copiaId === c.id
           return (
-            <div key={c.id} className={`flex items-center gap-3 border-b border-borda/60 px-4 py-2.5 last:border-0 ${c.presente ? '' : 'opacity-50'}`}>
+            <div key={c.id} className={`flex items-center gap-3 px-4 py-2.5 ${c.presente ? '' : 'opacity-50'}`}>
               {disco && <PilulaTipo tipo={disco.tipo} />}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 font-medium">
@@ -123,8 +120,8 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
             </div>
           )
         })}
-      </div>
+      </Secao>
       {vinculando && <ModalEscolherPasta projeto={projeto} aoFechar={() => setVinculando(false)} />}
-    </section>
+    </>
   )
 }

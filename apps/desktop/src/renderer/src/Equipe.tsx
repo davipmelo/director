@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { traduzirErro, type Convite, type Papel, type Profile } from '@director/core'
 import { supabase } from './supabase'
 import { useSessao } from './Sessao'
-import { Avatar, Botao, Campo, Mensagem, Modal, Selo } from './ui'
+import { Avatar, Botao, Campo, Mensagem, Modal, Secao, Selo } from './ui'
 
 /** Tela Equipe: todos veem quem está na equipe; admin convida, muda papéis e desativa. */
 export function Equipe() {
@@ -54,7 +54,7 @@ export function Equipe() {
       {erro && <div className="mb-4"><Mensagem tipo="erro">{erro}</Mensagem></div>}
       {ok && <div className="mb-4"><Mensagem tipo="ok">{ok}</Mensagem></div>}
 
-      <Secao titulo="Equipe" contador={ativos.length}>
+      <Secao cor="azul" titulo="Equipe" detalhe={ativos.length}>
         {ativos.map((p) => (
           <LinhaPessoa key={p.id} pessoa={p} souEu={p.id === perfil?.id} ehAdmin={ehAdmin}>
             <Botao
@@ -82,7 +82,7 @@ export function Equipe() {
       </Secao>
 
       {ehAdmin && convites.length > 0 && (
-        <Secao titulo="Convites pendentes" contador={convites.length}>
+        <Secao cor="violeta" titulo="Convites pendentes" detalhe={convites.length}>
           {convites.map((c) => (
             <div key={c.email} className="flex items-center gap-3 px-4 py-3">
               <Avatar nome={c.email} />
@@ -120,7 +120,7 @@ export function Equipe() {
       )}
 
       {ehAdmin && inativos.length > 0 && (
-        <Secao titulo="Desativados" contador={inativos.length}>
+        <Secao cor="cinza" titulo="Desativados" detalhe={inativos.length}>
           {inativos.map((p) => (
             <LinhaPessoa key={p.id} pessoa={p} souEu={false} ehAdmin>
               <Botao
@@ -181,18 +181,6 @@ function FormConvite({ aoConvidar }: { aoConvidar: (email: string, papel: Papel)
         usando este mesmo e-mail.
       </p>
     </form>
-  )
-}
-
-function Secao({ titulo, contador, children }: { titulo: string; contador: number; children: React.ReactNode }) {
-  return (
-    <section className="mb-6">
-      <div className="mb-2 flex items-baseline gap-2 px-1">
-        <h2 className="font-medium">{titulo}</h2>
-        <span className="text-apagado">{contador}</span>
-      </div>
-      <div className="divide-y divide-borda rounded-lg border border-borda bg-painel">{children}</div>
-    </section>
   )
 }
 

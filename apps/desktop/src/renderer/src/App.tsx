@@ -29,9 +29,13 @@ const PAGINAS: {
   icone: (p: { className?: string }) => ReactNode
   descricao: string
   fase: string
+  cor: string
+  ponto: string
 }[] = [
   {
     id: 'meu-trabalho',
+    cor: 'text-sky-400',
+    ponto: 'bg-sky-400',
     nome: 'Meu trabalho',
     icone: IconeMeuTrabalho,
     descricao:
@@ -40,6 +44,8 @@ const PAGINAS: {
   },
   {
     id: 'projetos',
+    cor: 'text-violet-400',
+    ponto: 'bg-violet-400',
     nome: 'Projetos',
     icone: IconeProjetos,
     descricao: 'Lista de jobs com filtros por cliente, tipo, status e responsável.',
@@ -47,6 +53,8 @@ const PAGINAS: {
   },
   {
     id: 'discos',
+    cor: 'text-teal-400',
+    ponto: 'bg-teal-400',
     nome: 'Discos',
     icone: IconeDiscos,
     descricao: 'HDs e SSDs com espaço livre, último uso e os projetos que cada um guarda.',
@@ -54,6 +62,8 @@ const PAGINAS: {
   },
   {
     id: 'alertas',
+    cor: 'text-red-400',
+    ponto: 'bg-red-400',
     nome: 'Alertas',
     icone: IconeAlertas,
     descricao: 'Projetos com cópia única, cópias divergentes e sugestões de limpeza dos SSDs.',
@@ -61,6 +71,8 @@ const PAGINAS: {
   },
   {
     id: 'equipe',
+    cor: 'text-amber-400',
+    ponto: 'bg-amber-400',
     nome: 'Equipe',
     icone: IconeEquipe,
     descricao: 'Convites, papéis (admin e membro) e desativação de pessoas.',
@@ -68,6 +80,8 @@ const PAGINAS: {
   },
   {
     id: 'ajustes',
+    cor: 'text-zinc-400',
+    ponto: 'bg-zinc-400',
     nome: 'Ajustes',
     icone: IconeAjustes,
     descricao: 'Minha conta, clientes e modelos de etapas.',
@@ -148,7 +162,7 @@ function Principal() {
                   ativa ? 'bg-elevado text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'
                 }`}
               >
-                <Icone className={ativa ? 'text-destaque' : 'text-apagado group-hover:text-suave'} />
+                <Icone className={`${p.cor} ${ativa ? '' : 'opacity-60 group-hover:opacity-100'}`} />
                 <span className="flex-1">{p.nome}</span>
                 {p.id === 'alertas' && alertas.total > 0 && (
                   <span className="rounded-full bg-red-500/20 px-1.5 text-[11px] font-medium text-red-300 group-hover:hidden">
@@ -180,7 +194,8 @@ function Principal() {
       {/* Conteúdo */}
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="arrastavel flex h-12 shrink-0 items-center border-b border-borda px-6">
-          <h1 className="text-[14px] font-medium">{atual.nome}</h1>
+          <span className={`mr-2.5 h-2 w-2 rounded-full ${atual.ponto}`} />
+          <h1 className="text-[14px] font-semibold">{atual.nome}</h1>
         </header>
 
         <FaixaAtualizacao atualizacao={atualizacao} />

@@ -1,7 +1,7 @@
 # Director — Planejamento
 
 > Documento vivo. Resume as conversas de definição do projeto (dezembro/2026) e as decisões tomadas até aqui.
-> 08/12/2026: fase 0 aprovada; fase 1 funcionando (login por e-mail/senha com convite, papéis, tela Equipe); fase 2 pronta para avaliação (projetos, etapas, entregas, referências, mural, Meu trabalho, tempo real). Ainda sem tela para editar modelos de etapas e clientes. Faltam da fase 1: login com Google e "esqueci a senha". Banco: rodar os arquivos de `supabase/migrations/` no SQL Editor, em ordem.
+> 08/12/2026: fases 0, 1 e 2 funcionando. Fase 3 (discos) pronta para avaliação: registro de HD/SSD com arquivo oculto de identificação, leitura automática ao plugar, vínculo de pastas a projetos, medição de tamanho, alertas (cópia única, sem arquivo, SSD lotando abaixo de 15%) e seção "Onde está" no projeto. Também prontos: tela Ajustes (minha conta, clientes, modelos de etapas), senha temporária definida pelo admin e passada visual com cores. Ficam para depois: login com Google, importação em massa do acervo, convite da equipe. Banco: rodar os arquivos de `supabase/migrations/` no SQL Editor, em ordem (até 0004).
 
 ---
 
