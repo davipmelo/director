@@ -1,9 +1,37 @@
 // Ponte segura entre a interface e o processo principal.
 // A interface só consegue fazer o que está listado aqui.
 import { contextBridge, ipcRenderer } from 'electron'
-import type { EstadoAtualizacao } from '@director/core'
+import type {
+  EstadoAtualizacao,
+  IdentificacaoDisco,
+  IdentificacaoPasta,
+  PastaEncontrada,
+  VolumeExterno
+} from '@director/core'
+
+const discos = {
+  disponivel: (): Promise<boolean> => ipcRenderer.invoke('discos:disponivel'),
+  volumes: (): Promise<VolumeExterno[]> => ipcRenderer.invoke('discos:volumes'),
+  registrar: (caminho: string, ident: IdentificacaoDisco): Promise<void> =>
+    ipcRenderer.invoke('discos:registrar', caminho, ident),
+  pastas: (caminho: string): Promise<PastaEncontrada[]> => ipcRenderer.invoke('discos:pastas', caminho),
+  medir: (caminho: string, relativo: string): Promise<{ tamanho: number; qtd: number }> =>
+    ipcRenderer.invoke('discos:medir', caminho, relativo),
+  cancelarMedicao: (caminho: string, relativo: string): Promise<void> =>
+    ipcRenderer.invoke('discos:cancelar-medicao', caminho, relativo),
+  vincular: (caminho: string, relativo: string, ident: IdentificacaoPasta, substituir = false): Promise<void> =>
+    ipcRenderer.invoke('discos:vincular', caminho, relativo, ident, substituir),
+  mostrarNoFinder: (caminho: string, relativo: string): Promise<void> =>
+    ipcRenderer.invoke('discos:mostrar', caminho, relativo),
+  aoMudar: (callback: () => void): (() => void) => {
+    const ouvinte = (): void => callback()
+    ipcRenderer.on('discos:mudou', ouvinte)
+    return () => ipcRenderer.removeListener('discos:mudou', ouvinte)
+  }
+}
 
 const api = {
+  discos,
   plataforma: process.platform,
   versao: (): Promise<string> => ipcRenderer.invoke('app:versao'),
   sair: (): Promise<void> => ipcRenderer.invoke('app:sair'),

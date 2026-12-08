@@ -15,6 +15,9 @@ import { ProvedorEquipe } from './dados'
 import { Projetos } from './Projetos'
 import { Projeto } from './Projeto'
 import { MeuTrabalho } from './MeuTrabalho'
+import { ProvedorSincronizacao } from './sincronizacao'
+import { Discos } from './Discos'
+import { TelaAlertas, useAlertas } from './Alertas'
 
 type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe'
 
@@ -70,7 +73,9 @@ export function App() {
   if (!perfil || !perfil.ativo) return <ContaDesativada />
   return (
     <ProvedorEquipe>
-      <Principal />
+      <ProvedorSincronizacao>
+        <Principal />
+      </ProvedorSincronizacao>
     </ProvedorEquipe>
   )
 }
@@ -89,6 +94,7 @@ function Principal() {
   }
   const [versao, setVersao] = useState('')
   const atualizacao = useAtualizacao()
+  const alertas = useAlertas()
   const ehMac = window.director.plataforma === 'darwin'
 
   useEffect(() => {
@@ -135,6 +141,11 @@ function Principal() {
               >
                 <Icone className={ativa ? 'text-destaque' : 'text-apagado group-hover:text-suave'} />
                 <span className="flex-1">{p.nome}</span>
+                {p.id === 'alertas' && alertas.total > 0 && (
+                  <span className="rounded-full bg-red-500/20 px-1.5 text-[11px] font-medium text-red-300 group-hover:hidden">
+                    {alertas.total}
+                  </span>
+                )}
                 <span className="text-[11px] text-apagado opacity-0 group-hover:opacity-100">
                   {tecla}
                   {i + 1}
@@ -174,20 +185,8 @@ function Principal() {
               <Projetos aoAbrir={abrirProjeto} />
             ))}
           {pagina === 'equipe' && <Equipe />}
-          {(pagina === 'discos' || pagina === 'alertas') && (
-            <div className="flex h-full items-center justify-center p-10">
-              <div className="max-w-md text-center">
-                <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-borda bg-painel">
-                  <atual.icone className="text-suave" />
-                </div>
-                <h2 className="mb-2 text-[16px] font-medium">{atual.nome}</h2>
-                <p className="mb-4 leading-relaxed text-suave">{atual.descricao}</p>
-                <span className="inline-block rounded-full border border-borda px-2.5 py-0.5 text-[11px] text-apagado">
-                  Chega na {atual.fase}
-                </span>
-              </div>
-            </div>
-          )}
+          {pagina === 'discos' && <Discos aoAbrirProjeto={abrirProjeto} />}
+          {pagina === 'alertas' && <TelaAlertas aoAbrirProjeto={abrirProjeto} />}
         </section>
       </main>
     </div>

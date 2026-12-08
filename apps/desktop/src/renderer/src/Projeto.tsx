@@ -24,6 +24,7 @@ import { escrever, useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { Avatar, Botao, Mensagem, Pilula, Seletor, corPrazo } from './ui'
 import { classeInput } from './Projetos'
+import { Copias } from './Copias'
 
 const campo = classeInput.replace('w-full ', '')
 
@@ -98,6 +99,7 @@ export function Projeto({ id, aoVoltar }: { id: string; aoVoltar: () => void }) 
             </div>
           )}
 
+          <Copias projeto={{ id, nome: p.nome, status: p.status }} />
           <Etapas projetoId={id} etapas={etapas} salvar={(eid, c) => salvar('etapas', eid, c)} aoErro={aposEscrever} />
           <Entregas projetoId={id} entregas={entregas} salvar={(eid, c) => salvar('entregas', eid, c)} aoErro={aposEscrever} />
           <Referencias projetoId={id} referencias={p.referencias} aoErro={aposEscrever} />

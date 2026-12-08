@@ -202,3 +202,50 @@ export function corPrazo(dias: number | null): string {
   if (dias <= 2) return 'text-amber-300'
   return 'text-suave'
 }
+
+// ---------------------------------------------------------------------
+// Fase 3
+// ---------------------------------------------------------------------
+export function PilulaTipo({ tipo }: { tipo: 'HD' | 'SSD' }) {
+  return (
+    <span
+      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${
+        tipo === 'SSD' ? 'bg-teal-500/15 text-teal-300' : 'bg-amber-500/15 text-amber-300'
+      }`}
+    >
+      {tipo}
+    </span>
+  )
+}
+
+/** Barra de uso do disco: verde com folga, laranja apertado, vermelho lotando. */
+export function BarraEspaco({
+  capacidade,
+  livre,
+  className = ''
+}: {
+  capacidade: number | null
+  livre: number | null
+  className?: string
+}) {
+  if (!capacidade || livre === null) return <div className={`h-1.5 rounded-full bg-elevado ${className}`} />
+  const usado = Math.min(1, Math.max(0, 1 - livre / capacidade))
+  const cor = livre / capacidade < 0.15 ? 'bg-red-400' : livre / capacidade < 0.3 ? 'bg-amber-400' : 'bg-emerald-400'
+  return (
+    <div className={`h-1.5 overflow-hidden rounded-full bg-elevado ${className}`}>
+      <div className={`h-full rounded-full ${cor}`} style={{ width: `${usado * 100}%` }} />
+    </div>
+  )
+}
+
+/** "agora", "há 5 min", "há 3 h", "ontem", "8 dez". */
+export function quando(iso: string | null): string {
+  if (!iso) return 'nunca'
+  const d = new Date(iso)
+  const seg = (Date.now() - d.getTime()) / 1000
+  if (seg < 60) return 'agora'
+  if (seg < 3600) return `há ${Math.floor(seg / 60)} min`
+  if (seg < 86400) return `há ${Math.floor(seg / 3600)} h`
+  if (seg < 172800) return 'ontem'
+  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
+}

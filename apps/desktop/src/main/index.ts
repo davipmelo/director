@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, shell } from 'electron'
 import { join } from 'node:path'
 import {
   baixarAtualizacao,
@@ -7,8 +7,19 @@ import {
   instalarAtualizacao,
   verificarAtualizacoes
 } from './updates'
+import { iniciarDiscos, pararDiscos } from './discos'
 
 let janela: BrowserWindow | null = null
+let bandeja: Tray | null = null
+let saindo = false
+
+function mostrarJanela(): void {
+  if (!janela) criarJanela()
+  else {
+    janela.show()
+    janela.focus()
+  }
+}
 
 function criarJanela(): void {
   janela = new BrowserWindow({
@@ -29,7 +40,19 @@ function criarJanela(): void {
     }
   })
 
-  janela.once('ready-to-show', () => janela?.show())
+  // No Mac, se o app abriu junto com o login, começa escondido na barra de menus.
+  const abriuNoLogin = process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin
+  janela.once('ready-to-show', () => {
+    if (!abriuNoLogin) janela?.show()
+  })
+
+  // Fechar a janela só esconde: o app continua na barra de menus, de olho nos discos.
+  janela.on('close', (evento) => {
+    if (process.platform === 'darwin' && !saindo) {
+      evento.preventDefault()
+      janela?.hide()
+    }
+  })
 
   // Links externos abrem no navegador, nunca dentro do app.
   janela.webContents.setWindowOpenHandler(({ url }) => {
@@ -119,20 +142,48 @@ function registrarIpc(): void {
   ipcMain.handle('app:sair', () => app.quit())
 }
 
+function criarBandeja(): void {
+  if (process.platform !== 'darwin') return
+  const icone = nativeImage.createFromPath(join(app.getAppPath(), 'resources', 'trayTemplate.png'))
+  icone.setTemplateImage(true)
+  bandeja = new Tray(icone)
+  bandeja.setToolTip('Director')
+  bandeja.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Abrir o Director', click: mostrarJanela },
+      { label: 'Verificar atualizações…', click: () => verificarAtualizacoes(true) },
+      { type: 'separator' },
+      { label: 'Sair do Director', click: () => app.quit() }
+    ])
+  )
+}
+
+app.on('before-quit', () => {
+  saindo = true
+  pararDiscos()
+})
+
 app.setName('Director')
 
 app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: 'Director', applicationVersion: app.getVersion() })
   registrarIpc()
+  iniciarDiscos()
   criarMenu()
   criarJanela()
+  criarBandeja()
+
+  // Abre junto com o Mac (só no app instalado, não no modo de desenvolvimento).
+  if (app.isPackaged && process.platform === 'darwin') {
+    app.setLoginItemSettings({ openAtLogin: true })
+  }
   await iniciarAtualizacoes()
 
   // Checagem automática alguns segundos depois de abrir, sem atrapalhar.
   setTimeout(() => verificarAtualizacoes(false), 3000)
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) criarJanela()
+    mostrarJanela()
   })
 })
 
