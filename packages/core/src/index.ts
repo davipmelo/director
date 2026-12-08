@@ -67,3 +67,4 @@ export type EstadoAtualizacao =
   | { tipo: 'baixado-mac'; versaoNova: string; caminho: string; simulacao: boolean }
   | { tipo: 'pronto-windows'; versaoNova: string }
   | { tipo: 'erro'; mensagem: string; manual: boolean }
+export * from './supabase'
