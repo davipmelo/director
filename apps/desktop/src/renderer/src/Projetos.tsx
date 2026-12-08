@@ -245,7 +245,8 @@ export function TabelaProjetos({
   ordem,
   aoOrdenar,
   selecionado,
-  aoSelecionar
+  aoSelecionar,
+  aoAbrir
 }: {
   lista: ProjetoLista[]
   colunas: ColunaId[]
@@ -253,6 +254,7 @@ export function TabelaProjetos({
   aoOrdenar: (por: Ordem['por']) => void
   selecionado: string | null
   aoSelecionar: (id: string) => void
+  aoAbrir: (id: string) => void
 }) {
   const nomesTipos = useNomesTipos()
   const visiveis = COLUNAS.filter((c) => colunas.includes(c.id))
@@ -324,6 +326,8 @@ export function TabelaProjetos({
               key={p.id}
               data-projeto={p.id}
               onClick={() => aoSelecionar(p.id)}
+              onDoubleClick={() => aoAbrir(p.id)}
+              title="Clique para ver o resumo; clique duas vezes para abrir"
               className={`border-b border-borda/60 ${sel ? 'bg-destaque/15' : 'hover:bg-elevado/50'}`}
             >
               <td className="relative py-2.5 pr-3 pl-6">
@@ -357,16 +361,17 @@ function Cabeca({ children, onClick, className = '' }: { children: ReactNode; on
 }
 
 // ---------------------------------------------------------------------
-// Cartões
+// Cartão do quadro
 // ---------------------------------------------------------------------
-function Cartao({ p, sel, aoSelecionar, arrastavel }: { p: ProjetoLista; sel: boolean; aoSelecionar: () => void; arrastavel?: boolean }) {
+function Cartao({ p, sel, aoSelecionar, aoAbrir }: { p: ProjetoLista; sel: boolean; aoSelecionar: () => void; aoAbrir: () => void }) {
   const { porId } = useEquipe()
   const pessoas = [p.gestor_id, p.criativo_id].filter((x, i, a): x is string => !!x && a.indexOf(x) === i)
   return (
     <button
       data-projeto={p.id}
       onClick={aoSelecionar}
-      draggable={arrastavel}
+      onDoubleClick={aoAbrir}
+      draggable
       onDragStart={(e) => e.dataTransfer.setData('text/projeto', p.id)}
       className={`group relative flex w-full flex-col gap-2 overflow-hidden rounded-lg border bg-painel p-3 pl-4 text-left transition ${
         sel ? 'border-destaque ring-1 ring-destaque' : 'border-borda hover:border-apagado/60'
@@ -400,40 +405,39 @@ function Cartao({ p, sel, aoSelecionar, arrastavel }: { p: ProjetoLista; sel: bo
   )
 }
 
-export function CartoesProjetos({
-  lista,
-  selecionado,
-  aoSelecionar
-}: {
-  lista: ProjetoLista[]
-  selecionado: string | null
-  aoSelecionar: (id: string) => void
-}) {
-  return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3 p-5">
-      {lista.map((p) => (
-        <Cartao key={p.id} p={p} sel={p.id === selecionado} aoSelecionar={() => aoSelecionar(p.id)} />
-      ))}
-    </div>
-  )
-}
-
 // ---------------------------------------------------------------------
 // Quadro por status (arraste para mudar o status)
 // ---------------------------------------------------------------------
+const RECOLHIVEIS: StatusProjeto[] = ['arquivado', 'cancelado']
+
 export function QuadroProjetos({
   lista,
   selecionado,
-  aoSelecionar
+  aoSelecionar,
+  aoAbrir
 }: {
   lista: ProjetoLista[]
   selecionado: string | null
   aoSelecionar: (id: string) => void
+  aoAbrir: (id: string) => void
 }) {
   const h = useHistorico()
   const { recarregar } = useProjetos()
   const [sobre, setSobre] = useState<StatusProjeto | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  // Arquivado e Cancelado ficam recolhidos numa faixa fina até você abrir.
+  const [abertas, setAbertas] = useState<StatusProjeto[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('director:quadro-abertas') ?? '[]')
+    } catch {
+      return []
+    }
+  })
+  const alternar = (st: StatusProjeto) => {
+    const novo = abertas.includes(st) ? abertas.filter((x) => x !== st) : [...abertas, st]
+    setAbertas(novo)
+    localStorage.setItem('director:quadro-abertas', JSON.stringify(novo))
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       {erro && (
@@ -441,38 +445,64 @@ export function QuadroProjetos({
           <Mensagem tipo="erro">{erro}</Mensagem>
         </div>
       )}
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-5">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
         {STATUS_PROJETO.map((st) => {
           const daColuna = lista.filter((p) => p.status === st.id)
+          const recolhida = RECOLHIVEIS.includes(st.id) && !abertas.includes(st.id)
+          const soltar = {
+            onDragOver: (e: React.DragEvent) => {
+              e.preventDefault()
+              setSobre(st.id)
+            },
+            onDragLeave: () => setSobre(null),
+            onDrop: async (e: React.DragEvent) => {
+              setSobre(null)
+              const id = e.dataTransfer.getData('text/projeto')
+              const p = lista.find((x) => x.id === id)
+              if (!p || p.status === st.id) return
+              setErro(await h.editar('projetos', p.id, { status: st.id }, descrever({ status: st.id }, p.nome)))
+              recarregar()
+            }
+          }
+          if (recolhida)
+            return (
+              <button
+                key={st.id}
+                {...soltar}
+                onClick={() => alternar(st.id)}
+                title={`Mostrar ${st.nome.toLowerCase()}`}
+                className={`flex w-10 shrink-0 flex-col items-center gap-2 rounded-lg border py-3 transition ${
+                  sobre === st.id ? 'border-destaque bg-destaque/5' : 'border-transparent bg-lateral hover:bg-elevado/60'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${BARRA_STATUS[st.id]}`} />
+                <span className="text-apagado">{daColuna.length}</span>
+                <span className="text-suave [writing-mode:vertical-rl]">{st.nome}</span>
+              </button>
+            )
           return (
             <div
               key={st.id}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setSobre(st.id)
-              }}
-              onDragLeave={() => setSobre(null)}
-              onDrop={async (e) => {
-                setSobre(null)
-                const id = e.dataTransfer.getData('text/projeto')
-                const p = lista.find((x) => x.id === id)
-                if (!p || p.status === st.id) return
-                setErro(await h.editar('projetos', p.id, { status: st.id }, descrever({ status: st.id }, p.nome)))
-                recarregar()
-              }}
-              className={`flex w-64 shrink-0 flex-col rounded-lg border transition ${
+              {...soltar}
+              className={`flex max-w-80 min-w-52 flex-1 flex-col rounded-lg border transition ${
                 sobre === st.id ? 'border-destaque bg-destaque/5' : 'border-transparent bg-lateral'
               }`}
             >
               <div className="flex items-center gap-2 px-3 py-2.5">
                 <span className={`h-2 w-2 rounded-full ${BARRA_STATUS[st.id]}`} />
                 <span className="font-medium">{st.nome}</span>
-                <span className="text-apagado">{daColuna.length}</span>
+                <span className="flex-1 text-apagado">{daColuna.length}</span>
+                {RECOLHIVEIS.includes(st.id) && (
+                  <button onClick={() => alternar(st.id)} title="Recolher" className="rounded px-1 text-apagado hover:bg-elevado hover:text-texto">
+                    ‹
+                  </button>
+                )}
               </div>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
                 {daColuna.map((p) => (
-                  <Cartao key={p.id} p={p} sel={p.id === selecionado} aoSelecionar={() => aoSelecionar(p.id)} arrastavel />
+                  <Cartao key={p.id} p={p} sel={p.id === selecionado} aoSelecionar={() => aoSelecionar(p.id)} aoAbrir={() => aoAbrir(p.id)} />
                 ))}
+                {daColuna.length === 0 && <div className="rounded-lg border border-dashed border-borda px-3 py-4 text-center text-[12px] text-apagado">Arraste um projeto para cá</div>}
               </div>
             </div>
           )
