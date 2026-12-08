@@ -6,13 +6,17 @@ import { escrever, useConsulta } from './dados'
 import { useSessao } from './Sessao'
 import { Botao, Campo, Mensagem, Modal, Seletor } from './ui'
 import { classeInput } from './Projetos'
+import { useHistorico } from './historico'
+import { EditorTipos } from './Tipos'
+import { Avatar } from './ui'
 
-type Aba = 'conta' | 'clientes' | 'modelos'
+type Aba = 'conta' | 'clientes' | 'tipos' | 'modelos'
 
-const ABAS: { id: Aba; nome: string; cor: string }[] = [
-  { id: 'conta', nome: 'Minha conta', cor: 'bg-sky-400' },
-  { id: 'clientes', nome: 'Clientes', cor: 'bg-violet-400' },
-  { id: 'modelos', nome: 'Modelos de etapas', cor: 'bg-emerald-400' }
+const ABAS: { id: Aba; nome: string }[] = [
+  { id: 'conta', nome: 'Minha conta' },
+  { id: 'clientes', nome: 'Clientes' },
+  { id: 'tipos', nome: 'Tipos de trabalho' },
+  { id: 'modelos', nome: 'Modelos de etapas' }
 ]
 
 export function Ajustes() {
@@ -28,24 +32,28 @@ export function Ajustes() {
               aba === a.id ? 'bg-elevado text-texto' : 'text-suave hover:text-texto'
             }`}
           >
-            <span className={`h-2 w-2 rounded-full ${a.cor} ${aba === a.id ? '' : 'opacity-40'}`} />
             {a.nome}
           </button>
         ))}
       </div>
       {aba === 'conta' && <MinhaConta />}
       {aba === 'clientes' && <Clientes />}
+      {aba === 'tipos' && (
+        <Cartao titulo="Tipos de trabalho">
+          <p className="mb-3 text-[12px] text-suave">Os tipos aparecem nos projetos e nos filtros. Renomear aqui muda em todos os projetos.</p>
+          <EditorTipos />
+        </Cartao>
+      )}
       {aba === 'modelos' && <Modelos />}
     </div>
   )
 }
 
-function Cartao({ titulo, cor, children }: { titulo: string; cor: string; children: ReactNode }) {
+function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section className="mb-6 overflow-hidden rounded-lg border border-borda bg-painel">
-      <div className="flex items-center gap-2 border-b border-borda bg-elevado/40 px-4 py-2.5">
-        <span className={`h-3 w-1 rounded-full ${cor}`} />
-        <h2 className="font-medium">{titulo}</h2>
+      <div className="flex min-h-11 items-center gap-2 border-b border-borda bg-elevado/40 px-4 py-2">
+        <h2 className="font-semibold">{titulo}</h2>
       </div>
       <div className="p-4">{children}</div>
     </section>
@@ -86,7 +94,10 @@ function MinhaConta() {
   return (
     <>
       {msg && <div className="mb-4"><Mensagem tipo={msg.tipo}>{msg.texto}</Mensagem></div>}
-      <Cartao titulo="Seu nome" cor="bg-sky-400">
+      <Cartao titulo="Foto">
+        <FotoPerfil aoMudar={(m) => setMsg(m)} />
+      </Cartao>
+      <Cartao titulo="Seu nome">
         <div className="flex items-end gap-2">
           <div className="flex-1">
             <Campo valor={nome} aoMudar={setNome} />
@@ -97,7 +108,7 @@ function MinhaConta() {
         </div>
         <p className="mt-2 text-[12px] text-apagado">{perfil!.email}</p>
       </Cartao>
-      <Cartao titulo="Trocar senha" cor="bg-sky-400">
+      <Cartao titulo="Trocar senha">
         <div className="grid grid-cols-2 gap-2">
           <Campo tipo="password" rotulo="Nova senha" valor={senha} aoMudar={setSenha} autoComplete="new-password" />
           <Campo tipo="password" rotulo="Repita a nova senha" valor={senha2} aoMudar={setSenha2} autoComplete="new-password" />
@@ -133,25 +144,26 @@ function Clientes() {
   const [editando, setEditando] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const [juntando, setJuntando] = useState<ClienteComContagem | null>(null)
+  const h = useHistorico()
 
   const clientes = (dados ?? []).filter((c) => c.nome.toLowerCase().includes(busca.toLowerCase()))
   const qtd = (c: ClienteComContagem) => c.projetos[0]?.count ?? 0
 
   async function renomear(id: string) {
-    const e = await escrever(supabase.from('clientes').update({ nome: texto.trim() }).eq('id', id))
+    const atual = dados?.find((c) => c.id === id)
+    const e = await h.editar('clientes', id, { nome: texto.trim() }, `nome do cliente “${atual?.nome ?? ''}”`)
     setErro(e && e.includes('duplicate') ? 'Já existe um cliente com esse nome. Use "Juntar" para unir os dois.' : e)
     if (!e) setEditando(null)
     recarregar()
   }
 
   async function excluir(c: ClienteComContagem) {
-    if (!confirm(`Excluir o cliente "${c.nome}"?`)) return
-    setErro(await escrever(supabase.from('clientes').delete().eq('id', c.id)))
+    setErro(await h.apagar('clientes', c.id, `cliente “${c.nome}” excluído`))
     recarregar()
   }
 
   return (
-    <Cartao titulo={`Clientes (${dados?.length ?? 0})`} cor="bg-violet-400">
+    <Cartao titulo={`Clientes (${dados?.length ?? 0})`}>
       {erro && <div className="mb-3"><Mensagem tipo="erro">{erro}</Mensagem></div>}
       <input
         value={busca}
@@ -289,22 +301,21 @@ function Modelos() {
   )
   const [aberto, setAberto] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const h = useHistorico()
 
   async function novo() {
-    const { data, error } = await supabase
-      .from('modelos')
-      .insert({ nome: `Novo modelo ${(dados?.length ?? 0) + 1}`, etapas: [] })
-      .select('id')
-      .single()
-    if (error) setErro(error.message)
-    else {
-      setAberto(data.id)
-      recarregar()
-    }
+    const nome = `Novo modelo ${(dados?.length ?? 0) + 1}`
+    let id: string | null = null
+    const falha = await h.fazer(`modelo “${nome}” criado`, async (e) => {
+      id = (await e.criar<{ id: string }>('modelos', { nome, etapas: [] }))[0].id
+    })
+    setErro(falha)
+    if (id) setAberto(id)
+    recarregar()
   }
 
   return (
-    <Cartao titulo="Modelos de etapas" cor="bg-emerald-400">
+    <Cartao titulo="Modelos de etapas">
       <p className="mb-3 text-[12px] text-suave">
         Ao criar um projeto, você escolhe um modelo e as etapas dele entram prontas. Mudar um modelo não altera projetos que
         já existem.
@@ -348,6 +359,7 @@ function EditorModelo({
   const [nome, setNome] = useState(modelo.nome)
   const [etapas, setEtapas] = useState<EtapaModelo[]>(modelo.etapas)
   const [erro, setErro] = useState<string | null>(null)
+  const h = useHistorico()
   useEffect(() => {
     setNome(modelo.nome)
     setEtapas(modelo.etapas)
@@ -363,14 +375,13 @@ function EditorModelo({
 
   async function salvar() {
     const limpas = etapas.filter((e) => e.nome.trim()).map((e) => ({ nome: e.nome.trim(), automatica: e.automatica ?? null }))
-    const e = await escrever(supabase.from('modelos').update({ nome: nome.trim(), etapas: limpas }).eq('id', modelo.id))
+    const e = await h.editar('modelos', modelo.id, { nome: nome.trim(), etapas: limpas }, `modelo “${modelo.nome}”`)
     setErro(e && e.includes('duplicate') ? 'Já existe um modelo com esse nome.' : e)
     if (!e) aoSalvar()
   }
 
   async function excluir() {
-    if (!confirm(`Excluir o modelo "${modelo.nome}"? Projetos que já usaram este modelo não mudam.`)) return
-    setErro(await escrever(supabase.from('modelos').delete().eq('id', modelo.id)))
+    setErro(await h.apagar('modelos', modelo.id, `modelo “${modelo.nome}” excluído`))
     aoSalvar()
   }
 
@@ -441,6 +452,53 @@ function EditorModelo({
             </div>
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+/** Escolher, reduzir e salvar a foto de perfil (fica pequena: 256 px, JPEG). */
+function FotoPerfil({ aoMudar }: { aoMudar: (m: { tipo: 'erro' | 'ok'; texto: string }) => void }) {
+  const { perfil, recarregarPerfil } = useSessao()
+  const [salvando, setSalvando] = useState(false)
+
+  async function escolher(arquivo: File | undefined) {
+    if (!arquivo) return
+    setSalvando(true)
+    try {
+      const imagem = await createImageBitmap(arquivo)
+      const lado = Math.min(imagem.width, imagem.height)
+      const tela = document.createElement('canvas')
+      tela.width = tela.height = 256
+      tela.getContext('2d')!.drawImage(imagem, (imagem.width - lado) / 2, (imagem.height - lado) / 2, lado, lado, 0, 0, 256, 256)
+      const dados = tela.toDataURL('image/jpeg', 0.85)
+      await salvar(dados)
+    } catch {
+      aoMudar({ tipo: 'erro', texto: 'Não deu para abrir essa imagem. Tente um JPG ou PNG.' })
+    }
+    setSalvando(false)
+  }
+
+  async function salvar(foto: string | null) {
+    const falha = await escrever(supabase.rpc('definir_minha_foto', { nova_foto: foto }))
+    if (falha) aoMudar({ tipo: 'erro', texto: falha })
+    else {
+      aoMudar({ tipo: 'ok', texto: foto ? 'Foto atualizada.' : 'Foto removida.' })
+      recarregarPerfil()
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      <Avatar nome={perfil!.nome} foto={perfil!.foto} tamanho={64} />
+      <label className="cursor-pointer rounded-md border border-borda px-3 py-1.5 font-medium hover:bg-elevado">
+        {salvando ? 'Salvando…' : perfil!.foto ? 'Trocar foto' : 'Escolher foto'}
+        <input type="file" accept="image/*" className="hidden" onChange={(e) => escolher(e.target.files?.[0])} />
+      </label>
+      {perfil!.foto && (
+        <Botao perigo onClick={() => salvar(null)}>
+          Remover
+        </Botao>
       )}
     </div>
   )

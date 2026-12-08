@@ -1,14 +1,8 @@
 // Tipos e regras dos projetos (compartilhados com a futura versão web).
 import type { StatusEntrega, StatusEtapa, StatusProjeto } from './index'
 
-export type TipoTrabalho = 'foto' | 'video' | 'live' | 'outro'
-
-export const TIPOS_TRABALHO: { id: TipoTrabalho; nome: string }[] = [
-  { id: 'video', nome: 'Vídeo' },
-  { id: 'foto', nome: 'Foto' },
-  { id: 'live', nome: 'Live' },
-  { id: 'outro', nome: 'Outro' }
-]
+/** Tipo de trabalho (Vídeo, Foto, Live…), editável em Ajustes. */
+export type Tipo = { id: string; nome: string; ordem: number }
 
 export type Cliente = { id: string; nome: string }
 
@@ -16,7 +10,7 @@ export type Projeto = {
   id: string
   cliente_id: string
   nome: string
-  tipos: TipoTrabalho[]
+  tipos: string[] // ids de Tipo
   gravacao_inicio: string | null
   gravacao_fim: string | null
   status: StatusProjeto

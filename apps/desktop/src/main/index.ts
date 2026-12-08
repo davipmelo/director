@@ -1,5 +1,11 @@
 import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, shell } from 'electron'
 import { join } from 'node:path'
+
+/** Manda ⌘Z / ⇧⌘Z para a janela (a interface decide o que desfazer). */
+function enviarEditar(janela: BrowserWindow | undefined, comando: 'desfazer' | 'refazer'): void {
+  const alvo = janela ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  alvo?.webContents.send('editar:comando', comando)
+}
 import {
   baixarAtualizacao,
   estadoAtual,
@@ -99,8 +105,17 @@ function criarMenu(): void {
     {
       label: 'Editar',
       submenu: [
-        { role: 'undo', label: 'Desfazer' },
-        { role: 'redo', label: 'Refazer' },
+        // Desfazer/refazer vão para a interface, que decide: texto sendo digitado ou ação do app.
+        {
+          label: 'Desfazer',
+          accelerator: 'CmdOrCtrl+Z',
+          click: (_item, janela) => enviarEditar(janela as BrowserWindow | undefined, 'desfazer')
+        },
+        {
+          label: 'Refazer',
+          accelerator: process.platform === 'darwin' ? 'Shift+Cmd+Z' : 'Ctrl+Y',
+          click: (_item, janela) => enviarEditar(janela as BrowserWindow | undefined, 'refazer')
+        },
         { type: 'separator' },
         { role: 'cut', label: 'Recortar' },
         { role: 'copy', label: 'Copiar' },

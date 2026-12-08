@@ -1,6 +1,6 @@
 // Leitura de dados do Supabase + atualização em tempo real.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { traduzirErro, type Profile } from '@director/core'
+import { traduzirErro, type Profile, type Tipo } from '@director/core'
 import { supabase } from './supabase'
 
 let contadorCanal = 0
@@ -60,13 +60,38 @@ export function useConsulta<T>(
 // ---------------------------------------------------------------------
 // Equipe (lista de pessoas), carregada uma vez e mantida em tempo real
 // ---------------------------------------------------------------------
-type DadosEquipe = { pessoas: Profile[]; porId: Map<string, Profile> }
-const ContextoEquipe = createContext<DadosEquipe>({ pessoas: [], porId: new Map() })
+type DadosEquipe = {
+  pessoas: Profile[]
+  porId: Map<string, Profile>
+  tipos: Tipo[]
+  tipoPorId: Map<string, Tipo>
+  recarregarTipos: () => void
+}
+const ContextoEquipe = createContext<DadosEquipe>({
+  pessoas: [],
+  porId: new Map(),
+  tipos: [],
+  tipoPorId: new Map(),
+  recarregarTipos: () => {}
+})
 
+/** Dados pequenos usados no app todo: pessoas da equipe e tipos de trabalho. */
 export function ProvedorEquipe({ children }: { children: ReactNode }) {
   const { dados } = useConsulta<Profile[]>(() => supabase.from('profiles').select('*').order('nome'), [], ['profiles'])
+  const { dados: dadosTipos, recarregar: recarregarTipos } = useConsulta<Tipo[]>(
+    () => supabase.from('tipos').select('*').order('ordem').order('nome'),
+    [],
+    ['tipos']
+  )
   const pessoas = dados ?? []
-  const valor = { pessoas, porId: new Map(pessoas.map((p) => [p.id, p])) }
+  const tipos = dadosTipos ?? []
+  const valor = {
+    pessoas,
+    porId: new Map(pessoas.map((p) => [p.id, p])),
+    tipos,
+    tipoPorId: new Map(tipos.map((t) => [t.id, t])),
+    recarregarTipos
+  }
   return <ContextoEquipe.Provider value={valor}>{children}</ContextoEquipe.Provider>
 }
 

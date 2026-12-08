@@ -20,6 +20,7 @@ import { ProvedorSincronizacao } from './sincronizacao'
 import { Discos } from './Discos'
 import { TelaAlertas, useAlertas } from './Alertas'
 import { Ajustes } from './Ajustes'
+import { ProvedorHistorico } from './historico'
 
 type Pagina = 'meu-trabalho' | 'projetos' | 'discos' | 'alertas' | 'equipe' | 'ajustes'
 
@@ -96,9 +97,11 @@ export function App() {
   if (!perfil || !perfil.ativo) return <ContaDesativada />
   return (
     <ProvedorEquipe>
-      <ProvedorSincronizacao>
-        <Principal />
-      </ProvedorSincronizacao>
+      <ProvedorHistorico>
+        <ProvedorSincronizacao>
+          <Principal />
+        </ProvedorSincronizacao>
+      </ProvedorHistorico>
     </ProvedorEquipe>
   )
 }
@@ -162,7 +165,7 @@ function Principal() {
                   ativa ? 'bg-elevado text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'
                 }`}
               >
-                <Icone className={`${p.cor} ${ativa ? '' : 'opacity-60 group-hover:opacity-100'}`} />
+                <Icone className={ativa ? 'text-texto' : 'text-apagado group-hover:text-suave'} />
                 <span className="flex-1">{p.nome}</span>
                 {p.id === 'alertas' && alertas.total > 0 && (
                   <span className="rounded-full bg-red-500/20 px-1.5 text-[11px] font-medium text-red-300 group-hover:hidden">
@@ -180,7 +183,7 @@ function Principal() {
 
         <div className="mt-auto flex flex-col gap-1 border-t border-borda p-2">
           <div className="flex items-center gap-2.5 px-2.5 py-1.5">
-            <Avatar nome={perfil!.nome} tamanho={20} />
+            <Avatar nome={perfil!.nome} foto={perfil!.foto} tamanho={20} />
             <div className="min-w-0 flex-1 truncate">{perfil!.nome}</div>
             <button onClick={sair} className="text-[12px] text-apagado hover:text-texto">
               Sair

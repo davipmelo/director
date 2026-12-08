@@ -154,25 +154,40 @@ export async function registrarDisco(caminhoVolume: string, ident: Identificacao
 // ---------------------------------------------------------------------
 // Procurar pastas (até 4 níveis). Não entra em pastas já vinculadas.
 // ---------------------------------------------------------------------
+/** Subpasta típica de projeto: "00-Finalizados", "01 - Projeto", "02 - Vídeos"… */
+const PADRAO_SUBPASTA = /^\d{2}\s*-\s*\S/
 const PADRAO_PROJETO = /^\d{4}_\d{2}_\d{2}\s*-\s*\S/
 
 export async function procurarPastas(caminhoVolume: string): Promise<PastaEncontrada[]> {
   const raiz = dentroDoVolume(caminhoVolume, '')
   const encontradas: PastaEncontrada[] = []
-  const fila: { relativo: string; nivel: number }[] = [{ relativo: '', nivel: 0 }]
+  // Cada item da fila é uma pasta a abrir; `indice` aponta para a entrada dela em `encontradas` (-1 = raiz).
+  const fila: { relativo: string; nivel: number; indice: number }[] = [{ relativo: '', nivel: 0, indice: -1 }]
 
   while (fila.length && encontradas.length < LIMITE_PASTAS) {
-    const { relativo, nivel } = fila.shift()!
+    const { relativo, nivel, indice } = fila.shift()!
     let itens
     try {
       itens = await fsp.readdir(join(raiz, relativo), { withFileTypes: true })
     } catch {
       continue
     }
-    for (const item of itens) {
-      if (!item.isDirectory()) continue // ignora arquivos e atalhos (symlinks)
-      if (item.name.startsWith('.') || IGNORAR.has(item.name)) continue
-      if (item.name.endsWith('.app') || item.name.endsWith('.photoslibrary') || item.name.endsWith('.fcpbundle')) continue
+    const subpastas = itens.filter(
+      (item) =>
+        item.isDirectory() && // ignora arquivos e atalhos (symlinks)
+        !item.name.startsWith('.') &&
+        !IGNORAR.has(item.name) &&
+        !/\.(app|photoslibrary|fcpbundle)$/.test(item.name)
+    )
+
+    // Estrutura de projeto: pelo menos 2 subpastas no formato "00-Texto" ou "00 - Texto".
+    if (indice >= 0 && subpastas.filter((p) => PADRAO_SUBPASTA.test(p.name)).length >= 2) {
+      encontradas[indice].pareceProjeto = true
+      continue // as subpastas são do projeto: não lista nem desce
+    }
+    if (nivel >= PROFUNDIDADE_MAXIMA) continue // só olhamos a estrutura desta pasta
+
+    for (const item of subpastas) {
       const rel = relativo ? `${relativo}/${item.name}` : item.name
       const vinculo = await lerJson<IdentificacaoPasta>(join(raiz, rel, ARQUIVO_PASTA))
       encontradas.push({
@@ -182,8 +197,8 @@ export async function procurarPastas(caminhoVolume: string): Promise<PastaEncont
         pareceProjeto: PADRAO_PROJETO.test(item.name),
         projetoId: vinculo?.projeto_id ?? null
       })
-      // Dentro de uma pasta de projeto não procura mais (as subpastas são do projeto).
-      if (!vinculo && nivel + 1 < PROFUNDIDADE_MAXIMA) fila.push({ relativo: rel, nivel: nivel + 1 })
+      // Dentro de uma pasta já vinculada não procura mais (as subpastas são do projeto).
+      if (!vinculo) fila.push({ relativo: rel, nivel: nivel + 1, indice: encontradas.length - 1 })
     }
   }
   return encontradas

@@ -20,7 +20,9 @@ type Sincronizacao = {
   medindo: Medicao | null
   naFila: number
   ignorados: string[]
-  ignorar: (uuid: string) => void
+  ignoradosComNome: { uuid: string; nome: string }[]
+  ignorar: (uuid: string, nome: string) => void
+  deixarDeIgnorar: (uuid: string) => void
   volumeDoDisco: (discoId: string) => VolumeExterno | undefined
   atualizar: () => void
   reconferir: (discoId: string) => void
@@ -39,9 +41,17 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
   const [pastas, setPastas] = useState(new Map<string, PastaEncontrada[]>())
   const [medindo, setMedindo] = useState<Medicao | null>(null)
   const [naFila, setNaFila] = useState(0)
-  const [ignorados, setIgnorados] = useState<string[]>(() =>
-    JSON.parse(localStorage.getItem(CHAVE_IGNORADOS) ?? '[]')
+  // Guardado só neste Mac. Formato antigo era uma lista de UUIDs.
+  const [ignoradosComNome, setIgnoradosComNome] = useState<{ uuid: string; nome: string }[]>(() =>
+    (JSON.parse(localStorage.getItem(CHAVE_IGNORADOS) ?? '[]') as (string | { uuid: string; nome: string })[]).map((x) =>
+      typeof x === 'string' ? { uuid: x, nome: 'Disco sem nome' } : x
+    )
   )
+  const ignorados = ignoradosComNome.map((x) => x.uuid)
+  const guardarIgnorados = (lista: { uuid: string; nome: string }[]) => {
+    setIgnoradosComNome(lista)
+    localStorage.setItem(CHAVE_IGNORADOS, JSON.stringify(lista))
+  }
 
   const { dados: discos, recarregar: recarregarDiscos } = useConsulta<Disco[]>(
     () => supabase.from('discos').select('*').order('nome'),
@@ -230,11 +240,9 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
     medindo,
     naFila,
     ignorados,
-    ignorar: (uuid) => {
-      const novo = [...ignorados, uuid]
-      setIgnorados(novo)
-      localStorage.setItem(CHAVE_IGNORADOS, JSON.stringify(novo))
-    },
+    ignoradosComNome,
+    ignorar: (uuid, nome) => guardarIgnorados([...ignoradosComNome.filter((x) => x.uuid !== uuid), { uuid, nome }]),
+    deixarDeIgnorar: (uuid) => guardarIgnorados(ignoradosComNome.filter((x) => x.uuid !== uuid)),
     volumeDoDisco,
     atualizar,
     reconferir: (discoId) => {
