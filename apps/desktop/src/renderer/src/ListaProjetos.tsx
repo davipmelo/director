@@ -1,0 +1,339 @@
+// Lista de projetos à esquerda da página do projeto: busca, filtros, ordenação,
+// sempre agrupada por status e com largura ajustável arrastando a borda.
+// Quanto mais larga, mais informação cada linha mostra.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { STATUS_PROJETO, dataLocal, type StatusProjeto } from '@director/core'
+import { useEquipe } from './dados'
+import { useSincronizacao } from './sincronizacao'
+import { useProjetos, type ProjetoLista } from './Projetos'
+import { BotaoFiltros, FILTROS_VAZIOS, passaNosFiltros, type Filtros } from './Filtros'
+import { Avatar, BARRA_STATUS, PilulaTipo, SeloPrazo, Seletor } from './ui'
+import { MOLA } from './movimento'
+
+export type Ordem = 'prazo' | 'nome' | 'cliente' | 'gravacao' | 'recentes'
+const ORDENS: { id: Ordem; nome: string }[] = [
+  { id: 'prazo', nome: 'Prazo' },
+  { id: 'nome', nome: 'Nome' },
+  { id: 'cliente', nome: 'Cliente' },
+  { id: 'gravacao', nome: 'Gravação' },
+  { id: 'recentes', nome: 'Mais recentes' }
+]
+
+function ordenar(lista: ProjetoLista[], ordem: Ordem): ProjetoLista[] {
+  const nome = (a: ProjetoLista, b: ProjetoLista) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })
+  return [...lista].sort((a, b) => {
+    switch (ordem) {
+      case 'prazo':
+        return (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999') || nome(a, b)
+      case 'nome':
+        return nome(a, b)
+      case 'cliente':
+        return (a.cliente?.nome ?? '').localeCompare(b.cliente?.nome ?? '', 'pt-BR') || nome(a, b)
+      case 'gravacao':
+        return (b.gravacao_inicio ?? '0000').localeCompare(a.gravacao_inicio ?? '0000') || nome(a, b)
+      case 'recentes':
+        return b.criado_em.localeCompare(a.criado_em)
+    }
+  })
+}
+
+function lerLocal<T>(chave: string, padrao: T): T {
+  try {
+    const v = localStorage.getItem(chave)
+    return v ? (JSON.parse(v) as T) : padrao
+  } catch {
+    return padrao
+  }
+}
+function useGuardado<T>(chave: string, padrao: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => lerLocal(chave, padrao))
+  useEffect(() => localStorage.setItem(chave, JSON.stringify(v)), [chave, v])
+  return [v, setV]
+}
+
+/**
+ * Estado da lista (busca, filtros, ordem, grupos). Fica no Centro porque ele também precisa
+ * saber a ordem dos projetos visíveis (para ↑ ↓ e para abrir o primeiro).
+ */
+export function useEstadoLista(projetosDaFonte: ProjetoLista[]) {
+  const [texto, setTexto] = useState('')
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS)
+  const [ordem, setOrdem] = useGuardado<Ordem>('director:lista-ordem', 'prazo')
+  const [recolhidos, setRecolhidos] = useGuardado<StatusProjeto[]>('director:lista-recolhidos', ['arquivado', 'cancelado'])
+
+  const filtrada = useMemo(() => {
+    const termo = texto.trim().toLowerCase()
+    return ordenar(
+      projetosDaFonte
+        .filter((p) => !termo || `${p.nome} ${p.cliente?.nome ?? ''}`.toLowerCase().includes(termo))
+        .filter((p) => passaNosFiltros(p, filtros)),
+      ordem
+    )
+  }, [projetosDaFonte, texto, filtros, ordem])
+
+  const grupos = useMemo(
+    () =>
+      STATUS_PROJETO.map((s) => ({ status: s.id, nome: s.nome, itens: filtrada.filter((p) => p.status === s.id) })).filter(
+        (g) => g.itens.length > 0
+      ),
+    [filtrada]
+  )
+  // Ordem em que os projetos aparecem na tela (sem os grupos recolhidos).
+  const visiveis = grupos.filter((g) => !recolhidos.includes(g.status)).flatMap((g) => g.itens)
+
+  return {
+    texto,
+    setTexto,
+    filtros,
+    setFiltros,
+    ordem,
+    setOrdem,
+    recolhidos,
+    alternarGrupo: (s: StatusProjeto) => setRecolhidos(recolhidos.includes(s) ? recolhidos.filter((x) => x !== s) : [...recolhidos, s]),
+    filtrada,
+    grupos,
+    visiveis
+  }
+}
+export type EstadoLista = ReturnType<typeof useEstadoLista>
+
+// ---------------------------------------------------------------------
+// Coluna com largura ajustável (arraste a borda da direita)
+// ---------------------------------------------------------------------
+export function ColunaAjustavel({
+  chave,
+  padrao,
+  min,
+  max,
+  children
+}: {
+  chave: string
+  padrao: number
+  min: number
+  max: number
+  children: (largura: number) => ReactNode
+}) {
+  const [largura, setLargura] = useGuardado(chave, padrao)
+  const [arrastando, setArrastando] = useState(false)
+  const inicio = useRef({ x: 0, l: 0 })
+  useEffect(() => {
+    if (!arrastando) return
+    const mover = (e: PointerEvent) => setLargura(Math.round(Math.min(max, Math.max(min, inicio.current.l + e.clientX - inicio.current.x))))
+    const soltar = () => setArrastando(false)
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+    document.body.style.cursor = 'col-resize'
+    return () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      document.body.style.cursor = ''
+    }
+  }, [arrastando, min, max, setLargura])
+  return (
+    <div className="relative flex shrink-0 flex-col border-r border-borda bg-fundo" style={{ width: largura }}>
+      {children(largura)}
+      <div
+        onPointerDown={(e) => {
+          inicio.current = { x: e.clientX, l: largura }
+          setArrastando(true)
+        }}
+        onDoubleClick={() => setLargura(padrao)}
+        title="Arraste para ajustar a largura (duplo clique volta ao padrão)"
+        className={`absolute top-0 -right-1 bottom-0 z-10 w-2 cursor-col-resize transition-colors ${arrastando ? 'bg-destaque/40' : 'hover:bg-destaque/25'}`}
+      />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------
+// A lista
+// ---------------------------------------------------------------------
+export function ListaProjetos({
+  estado,
+  projetosDaFonte,
+  selecionado,
+  aoSelecionar
+}: {
+  estado: EstadoLista
+  projetosDaFonte: ProjetoLista[]
+  selecionado: string | null
+  aoSelecionar: (id: string) => void
+}) {
+  const { projetos } = useProjetos()
+  const busca = useRef<HTMLInputElement>(null)
+
+  // ⌘F põe o cursor na busca.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        busca.current?.focus()
+        busca.current?.select()
+      }
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [])
+
+  // Mantém o projeto aberto à vista quando ele muda (↑ ↓).
+  useEffect(() => {
+    if (selecionado) document.querySelector(`[data-item="${selecionado}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [selecionado])
+
+  return (
+    <ColunaAjustavel chave="director:lista-largura" padrao={340} min={240} max={640}>
+      {(largura) => (
+        <>
+          <div className="flex shrink-0 flex-col gap-2 border-b border-borda p-2.5">
+            <input
+              ref={busca}
+              value={estado.texto}
+              onChange={(e) => estado.setTexto(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && (estado.setTexto(''), (e.target as HTMLInputElement).blur())}
+              placeholder="Buscar projeto ou cliente…  ⌘F"
+              spellCheck={false}
+              className="w-full rounded-md border border-borda bg-painel px-2.5 py-1 outline-none select-text placeholder:text-apagado focus:border-destaque/70"
+            />
+            <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <BotaoFiltros filtros={estado.filtros} aoMudar={estado.setFiltros} projetos={projetosDaFonte} />
+              </div>
+              <Seletor<Ordem>
+                valor={estado.ordem}
+                opcoes={ORDENS}
+                aoMudar={(v) => v && estado.setOrdem(v)}
+                icone={<IconeOrdem />}
+                titulo="Ordenar por"
+                alinhar="direita"
+                className="h-[30px] max-w-36 shrink-0 text-[12px]"
+              />
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+            {projetos && estado.filtrada.length === 0 && (
+              <div className="px-4 py-8 text-center text-[12px] text-apagado">
+                {estado.texto || Object.values(estado.filtros).some(Boolean) ? 'Nenhum projeto com essa busca ou esses filtros.' : 'Nenhum projeto aqui.'}
+              </div>
+            )}
+            {!projetos && <div className="px-4 py-8 text-center text-[12px] text-apagado">Carregando…</div>}
+            {estado.grupos.map((g) => {
+                  const aberto = !estado.recolhidos.includes(g.status)
+                  return (
+                    <div key={g.status}>
+                      <button
+                        onClick={() => estado.alternarGrupo(g.status)}
+                        className="sticky top-0 z-[1] flex w-full items-center gap-2 bg-fundo/95 px-3 pt-3 pb-1.5 text-left text-[11px] font-semibold tracking-wide text-apagado uppercase backdrop-blur hover:text-suave"
+                      >
+                        <span className={`h-2 w-2 rounded-full ${BARRA_STATUS[g.status]}`} />
+                        {g.nome}
+                        <span className="font-normal tabular-nums">{g.itens.length}</span>
+                        <span className="flex-1" />
+                        <span className={`transition-transform duration-200 ${aberto ? 'rotate-90' : ''}`}>›</span>
+                      </button>
+                      <AnimatePresence initial={false}>
+                        {aberto && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1, transition: MOLA.suave }}
+                            exit={{ height: 0, opacity: 0, transition: { duration: 0.15 } }}
+                            className="overflow-hidden"
+                          >
+                            {g.itens.map((p) => (
+                              <Item key={p.id} p={p} largura={largura} sel={p.id === selecionado} aoClicar={() => aoSelecionar(p.id)} />
+                            ))}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  )
+                })}
+          </div>
+        </>
+      )}
+    </ColunaAjustavel>
+  )
+}
+
+// A partir de quanto cada informação cabe na linha.
+const LARGURA_MEDIA = 270
+const LARGURA_GRANDE = 310
+
+function Item({
+  p,
+  largura,
+  sel,
+  aoClicar
+}: {
+  p: ProjetoLista
+  largura: number
+  sel: boolean
+  aoClicar: () => void
+}) {
+  const { porId } = useEquipe()
+  const s = useSincronizacao()
+  const media = largura >= LARGURA_MEDIA
+  const grande = largura >= LARGURA_GRANDE
+  const pessoas = [p.gestor_id, p.criativo_id].filter((x, i, a): x is string => !!x && a.indexOf(x) === i)
+  const discos = [...new Set(p.copiasP.map((c) => c.disco_id))].map((id) => s.discos.find((d) => d.id === id)).filter((d) => !!d)
+  return (
+    <button
+      data-item={p.id}
+      onClick={aoClicar}
+      className={`relative mx-1.5 block w-[calc(100%-12px)] rounded-md py-2 pr-2.5 pl-4 text-left transition-colors ${sel ? '' : 'hover:bg-elevado/50'}`}
+    >
+      {sel && <motion.span layoutId="lista-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-destaque/15" />}
+      <span className={`absolute top-2 bottom-2 left-1.5 w-[3px] rounded-full ${BARRA_STATUS[p.status]}`} />
+      <div className="relative flex items-center gap-2">
+        <span className={`min-w-0 flex-1 truncate ${sel ? 'font-medium text-texto' : 'text-texto/90'}`} title={p.nome}>
+          {p.nome}
+        </span>
+        {media && <SeloPrazo iso={p.prazo} vazio="" />}
+      </div>
+      <div className="relative mt-0.5 flex items-center gap-2 text-[11px] text-apagado">
+        <span className="min-w-0 flex-1 truncate">
+          {p.cliente?.nome}
+          {grande && p.gravacao_inicio && ` · rec ${dataLocal(p.gravacao_inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`}
+        </span>
+        {media && p.etapas.length > 0 && (
+          <span title="Etapas feitas" className="shrink-0 tabular-nums">
+            {p.etapas.filter((e) => e.status === 'feito').length}/{p.etapas.length}
+          </span>
+        )}
+      </div>
+      {grande && (
+        <div className="relative mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px]">
+          {discos.length ? (
+            discos.slice(0, largura >= 400 ? 3 : 2).map((d) => (
+              <span key={d.id} className="flex shrink-0 items-center gap-1 rounded bg-elevado px-1 py-px text-suave">
+                <PilulaTipo tipo={d.tipo} mini />
+                {d.nome}
+              </span>
+            ))
+          ) : (
+            <span className="text-apagado">sem disco</span>
+          )}
+          <span title={p.backup.dica} className={`min-w-0 truncate ${p.backup.cor}`}>
+            {discos.length > 0 && p.backup.peso < 3 ? p.backup.texto : ''}
+          </span>
+          <span className="flex-1" />
+          <span className="flex shrink-0 -space-x-1.5">
+            {pessoas.map((id) => {
+              const x = porId.get(id)
+              return x ? <Avatar key={id} nome={x.nome} foto={x.foto} tamanho={18} /> : null
+            })}
+          </span>
+        </div>
+      )}
+    </button>
+  )
+}
+
+function IconeOrdem() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.5 2.5v11M2 11l2.5 2.5L7 11M11.5 13.5v-11M9 5l2.5-2.5L14 5" />
+    </svg>
+  )
+}

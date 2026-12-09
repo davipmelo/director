@@ -6,6 +6,8 @@ import { useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import type { ProjetoLista } from './Projetos'
 import { Seletor, situacaoPrazo } from './ui'
+import { AnimatePresence, motion } from 'motion/react'
+import { MOLA, popover } from './movimento'
 
 type Prazo = 'atrasado' | 'semana' | 'sem'
 type Backup = 'sem' | 'falta' | 'unica' | 'ok'
@@ -74,7 +76,8 @@ export function BotaoFiltros({
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!aberto) return
-    const fora = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setAberto(false)
+    const fora = (e: MouseEvent) =>
+      !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[data-menu]') && setAberto(false)
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false)
     window.addEventListener('mousedown', fora)
     window.addEventListener('keydown', esc)
@@ -91,23 +94,12 @@ export function BotaoFiltros({
   const mudar = <K extends keyof Filtros>(k: K, v: Filtros[K]) => aoMudar({ ...filtros, [k]: v })
   const qtd = quantosFiltros(filtros)
 
-  // Nome de cada filtro ligado, para as etiquetas.
-  const etiquetas: [keyof Filtros, string, string][] = []
-  if (filtros.status) etiquetas.push(['status', 'Status', STATUS_PROJETO.find((x) => x.id === filtros.status)?.nome ?? ''])
-  if (filtros.cliente) etiquetas.push(['cliente', 'Cliente', clientes.find((x) => x.id === filtros.cliente)?.nome ?? '…'])
-  if (filtros.tipo) etiquetas.push(['tipo', 'Tipo', tipoPorId.get(filtros.tipo)?.nome ?? '…'])
-  if (filtros.pessoa) etiquetas.push(['pessoa', 'Pessoa', porId.get(filtros.pessoa)?.nome.split(' ')[0] ?? '…'])
-  if (filtros.prazo) etiquetas.push(['prazo', 'Prazo', PRAZOS.find((x) => x.id === filtros.prazo)!.nome])
-  if (filtros.disco) etiquetas.push(['disco', 'Disco', s.discos.find((d) => d.id === filtros.disco)?.nome ?? '…'])
-  if (filtros.backup) etiquetas.push(['backup', 'Backup', BACKUPS.find((x) => x.id === filtros.backup)!.nome])
-
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
       <div ref={ref} className="relative shrink-0">
         <button
           onClick={() => setAberto(!aberto)}
           className={`flex h-[30px] items-center gap-1.5 rounded-md border px-2.5 ${
-            qtd ? 'border-destaque/50 text-texto' : 'border-borda text-suave'
+            qtd ? 'border-destaque text-texto ring-1 ring-destaque/40' : 'border-borda text-suave'
           } ${aberto ? 'bg-elevado' : 'hover:bg-elevado'}`}
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round">
@@ -116,8 +108,9 @@ export function BotaoFiltros({
           Filtros
           {qtd > 0 && <span className="rounded-full bg-destaque/25 px-1.5 text-[11px] text-destaque">{qtd}</span>}
         </button>
+        <AnimatePresence>
         {aberto && (
-          <div className="absolute top-full left-0 z-30 mt-1 w-80 rounded-lg border border-borda bg-elevado p-3 shadow-2xl">
+          <motion.div {...popover} style={{ transformOrigin: 'top left' }} className="absolute top-full left-0 z-30 mt-1 w-80 rounded-lg border border-borda bg-elevado p-3 shadow-2xl">
             <div className="grid grid-cols-[72px_1fr] items-center gap-x-3 gap-y-2">
               <Linha nome="Status">
                 <Seletor<StatusProjeto>
@@ -173,21 +166,10 @@ export function BotaoFiltros({
                 Limpar todos
               </button>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
-      <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-        {etiquetas.map(([k, rotulo, valor]) => (
-          <span key={k} className="flex shrink-0 items-center gap-1 rounded-md bg-destaque/15 py-0.5 pr-1 pl-2 text-[12px] whitespace-nowrap">
-            <span className="text-apagado">{rotulo}:</span>
-            <span>{valor}</span>
-            <button onClick={() => mudar(k, null)} title="Tirar este filtro" className="rounded px-1 text-apagado hover:bg-elevado hover:text-texto">
-              ✕
-            </button>
-          </span>
-        ))}
-      </div>
-    </div>
   )
 }
 

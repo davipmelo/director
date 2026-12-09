@@ -17,6 +17,8 @@ export type Projeto = {
   gestor_id: string | null
   criativo_id: string | null
   acervo: boolean
+  /** Texto livre com o que o cliente passou (briefing do comercial). Precisa da migração 0006. */
+  escopo?: string
   criado_em: string
   atualizado_em: string
 }
@@ -27,7 +29,8 @@ export type Etapa = {
   nome: string
   status: StatusEtapa
   responsavel_id: string | null
-  automatica: 'backup_bruto' | 'arquivamento' | null
+  /** Não é mais usado: todas as etapas são manuais (migração 0006). */
+  automatica?: 'backup_bruto' | 'arquivamento' | null
   concluida_em: string | null
   ordem: number
 }
@@ -44,7 +47,7 @@ export type Entrega = {
   ordem: number
 }
 
-export type Modelo = { id: string; nome: string; etapas: { nome: string; automatica?: Etapa['automatica'] }[] }
+export type Modelo = { id: string; nome: string; etapas: { nome: string }[] }
 
 export type Referencia = {
   id: string

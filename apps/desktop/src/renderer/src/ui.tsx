@@ -1,5 +1,8 @@
 // Peças de interface reutilizadas nas telas.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { FADE, MOLA } from './movimento'
 import { dataLocal, diasAte, textoPrazo, type StatusEntrega, type StatusEtapa, type StatusProjeto } from '@director/core'
 
 export function Botao({
@@ -194,52 +197,342 @@ export function Modal({
   children: ReactNode
   largura?: string
 }) {
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar()
-    window.addEventListener('keydown', tecla)
-    return () => window.removeEventListener('keydown', tecla)
-  }, [aoFechar])
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-8 pt-[12vh]" onMouseDown={aoFechar}>
-      <div
-        className={`w-full ${largura} rounded-xl border border-borda bg-painel shadow-2xl`}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="border-b border-borda px-5 py-3.5 font-medium">{titulo}</div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
+    <Camada aoFechar={aoFechar} className="items-start pt-[12vh]" painel={`w-full ${largura} rounded-xl border border-borda bg-painel shadow-2xl`}>
+      <div className="border-b border-borda px-5 py-3.5 font-medium">{titulo}</div>
+      <div className="p-5">{children}</div>
+    </Camada>
   )
 }
 
+/**
+ * Fundo escuro + janela por cima, com animação de entrada e de saída (fade no fundo,
+ * mola na janela). Esc e clique fora fecham com animação.
+ */
+export function Camada({
+  aoFechar,
+  children,
+  className = 'items-center',
+  painel,
+  z = 'z-50',
+  escFechaDigitando = true
+}: {
+  aoFechar: () => void
+  children: ReactNode
+  className?: string
+  painel: string
+  z?: string
+  escFechaDigitando?: boolean
+}) {
+  const [aberta, setAberta] = useState(true)
+  const fechar = () => setAberta(false)
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (!escFechaDigitando && (e.target as HTMLElement).closest('input,textarea')) return
+      setAberta(false)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [escFechaDigitando])
+  return (
+    <AnimatePresence onExitComplete={aoFechar}>
+      {aberta && (
+        <motion.div
+          key="camada"
+          data-camada
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: FADE }}
+          exit={{ opacity: 0, transition: { duration: 0.14 } }}
+          className={`fixed inset-0 ${z} flex justify-center bg-black/55 p-8 ${className}`}
+          onMouseDown={fechar}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: MOLA.rapida }}
+            exit={{ opacity: 0, scale: 0.97, y: 6, transition: { duration: 0.12 } }}
+            className={painel}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            {children}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+export type OpcaoMenu<T extends string> = { id: T; nome: string; antes?: ReactNode }
+
+/**
+ * Menu suspenso no tema do app (substitui o <select> do sistema).
+ * Teclado: ↑ ↓ andam, Enter escolhe, Esc fecha, digitar uma letra pula para a opção.
+ */
 export function Seletor<T extends string>({
   valor,
   opcoes,
   aoMudar,
   vazio,
-  className = ''
+  className = '',
+  icone,
+  gatilho,
+  titulo,
+  alinhar = 'esquerda'
 }: {
   valor: T | null
-  opcoes: { id: T; nome: string }[]
+  opcoes: OpcaoMenu<T>[]
   aoMudar: (v: T | null) => void
   vazio?: string
   className?: string
+  /** Ícone fixo antes do texto do botão. */
+  icone?: ReactNode
+  /** Conteúdo próprio do botão (no lugar do texto + seta). */
+  gatilho?: ReactNode
+  titulo?: string
+  alinhar?: 'esquerda' | 'direita'
 }) {
+  const [aberto, setAberto] = useState(false)
+  const botao = useRef<HTMLButtonElement>(null)
+  const atual = opcoes.find((o) => o.id === valor)
+  const todas: { id: T | null; nome: string; antes?: ReactNode }[] = [...(vazio !== undefined ? [{ id: null, nome: vazio }] : []), ...opcoes]
+  const comFundo = className.includes('bg-')
   return (
-    <select
-      value={valor ?? ''}
-      onChange={(e) => aoMudar((e.target.value || null) as T | null)}
-      className={`rounded-md border px-2 py-1 outline-none hover:border-apagado focus:border-destaque/70 ${
-        className.includes('bg-') ? 'border-transparent' : 'border-borda bg-painel'
-      } ${className}`}
+    <>
+      <button
+        type="button"
+        ref={botao}
+        title={titulo}
+        onClick={() => setAberto(!aberto)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            e.stopPropagation()
+            setAberto(true)
+          }
+        }}
+        className={
+          gatilho
+            ? `outline-none ${className}`
+            : `flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left outline-none transition-colors focus-visible:border-destaque/70 ${
+                comFundo ? 'border-transparent hover:brightness-110' : `border-borda bg-painel hover:border-apagado ${aberto ? 'border-apagado' : ''}`
+              } ${className}`
+        }
+      >
+        {gatilho ?? (
+          <>
+            {icone && <span className="shrink-0 opacity-70">{icone}</span>}
+            {atual?.antes}
+            <span className="min-w-0 flex-1 truncate">{atual?.nome ?? vazio ?? ''}</span>
+            <svg width="10" height="10" viewBox="0 0 10 10" className={`shrink-0 opacity-50 transition-transform duration-200 ${aberto ? 'rotate-180' : ''}`}>
+              <path d="M2.5 3.75 5 6.25l2.5-2.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </>
+        )}
+      </button>
+      <MenuFlutuante ancora={botao} aberto={aberto} aoFechar={() => setAberto(false)} alinhar={alinhar}>
+        {(fechar) => (
+          <ListaOpcoes
+            opcoes={todas}
+            valor={valor}
+            aoEscolher={(v) => {
+              fechar()
+              if (v !== valor) aoMudar(v as T | null)
+              botao.current?.focus()
+            }}
+          />
+        )}
+      </MenuFlutuante>
+    </>
+  )
+}
+
+function ListaOpcoes<T extends string>({
+  opcoes,
+  valor,
+  aoEscolher
+}: {
+  opcoes: { id: T | null; nome: string; antes?: ReactNode }[]
+  valor: T | null
+  aoEscolher: (v: T | null) => void
+}) {
+  const [ativo, setAtivo] = useState(() => Math.max(0, opcoes.findIndex((o) => o.id === valor)))
+  const lista = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        e.stopPropagation()
+        setAtivo((i) => (e.key === 'ArrowDown' ? Math.min(opcoes.length - 1, i + 1) : Math.max(0, i - 1)))
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        e.stopPropagation()
+        aoEscolher(opcoes[ativo]?.id ?? null)
+      } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+        const letra = e.key.toLowerCase()
+        const i = opcoes.findIndex((o, j) => j > ativo && o.nome.toLowerCase().startsWith(letra))
+        const j = i >= 0 ? i : opcoes.findIndex((o) => o.nome.toLowerCase().startsWith(letra))
+        if (j >= 0) setAtivo(j)
+      }
+    }
+    window.addEventListener('keydown', tecla, true)
+    return () => window.removeEventListener('keydown', tecla, true)
+  }, [opcoes, ativo, aoEscolher])
+  useEffect(() => {
+    lista.current?.querySelector(`[data-i="${ativo}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [ativo])
+  return (
+    <div ref={lista} className="max-h-72 overflow-y-auto p-1">
+      {opcoes.map((o, i) => {
+        const escolhida = o.id === valor
+        return (
+          <button
+            type="button"
+            key={o.id ?? '__vazio'}
+            data-i={i}
+            onMouseEnter={() => setAtivo(i)}
+            onClick={() => aoEscolher(o.id)}
+            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] ${i === ativo ? 'bg-destaque/20 text-texto' : 'text-suave'} ${
+              o.id === null ? 'text-apagado' : ''
+            }`}
+          >
+            {o.antes}
+            <span className="min-w-0 flex-1 truncate">{o.nome}</span>
+            <span className={`w-3 shrink-0 text-[11px] text-destaque ${escolhida ? '' : 'invisible'}`}>✓</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Caixinha flutuante presa a um botão (menus, sugestões). Fica por cima de tudo, no tema do app,
+ * abre com animação e fecha ao clicar fora, apertar Esc, rolar a página ou mudar o tamanho da janela.
+ */
+export function MenuFlutuante({
+  ancora,
+  aberto,
+  aoFechar,
+  alinhar = 'esquerda',
+  largura,
+  children
+}: {
+  ancora: React.RefObject<HTMLElement | null>
+  aberto: boolean
+  aoFechar: () => void
+  alinhar?: 'esquerda' | 'direita'
+  largura?: number
+  children: (fechar: () => void) => ReactNode
+}) {
+  const caixa = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ x: number; y: number; w: number; cima: boolean } | null>(null)
+  useLayoutEffect(() => {
+    if (!aberto || !ancora.current) return setPos(null)
+    const r = ancora.current.getBoundingClientRect()
+    const w = Math.max(largura ?? 0, r.width, 160)
+    const cima = window.innerHeight - r.bottom < 300 && r.top > window.innerHeight - r.bottom
+    const x = alinhar === 'direita' ? r.right - w : r.left
+    setPos({ x: Math.max(8, Math.min(x, window.innerWidth - w - 8)), y: cima ? window.innerHeight - r.top + 4 : r.bottom + 4, w, cima })
+  }, [aberto, ancora, alinhar, largura])
+  useEffect(() => {
+    if (!aberto) return
+    const fora = (e: MouseEvent) => {
+      if (caixa.current?.contains(e.target as Node) || ancora.current?.contains(e.target as Node)) return
+      aoFechar()
+    }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      aoFechar()
+    }
+    const rolar = (e: Event) => !caixa.current?.contains(e.target as Node) && aoFechar()
+    window.addEventListener('mousedown', fora, true)
+    window.addEventListener('keydown', esc, true)
+    window.addEventListener('scroll', rolar, true)
+    window.addEventListener('resize', aoFechar)
+    return () => {
+      window.removeEventListener('mousedown', fora, true)
+      window.removeEventListener('keydown', esc, true)
+      window.removeEventListener('scroll', rolar, true)
+      window.removeEventListener('resize', aoFechar)
+    }
+  }, [aberto, aoFechar, ancora])
+  return createPortal(
+    <AnimatePresence>
+      {aberto && pos && (
+        <motion.div
+          ref={caixa}
+          data-menu
+          initial={{ opacity: 0, scale: 0.97, y: pos.cima ? 4 : -4 }}
+          animate={{ opacity: 1, scale: 1, y: 0, transition: MOLA.rapida }}
+          exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
+          style={{
+            position: 'fixed',
+            left: pos.x,
+            width: pos.w,
+            ...(pos.cima ? { bottom: pos.y } : { top: pos.y }),
+            transformOrigin: pos.cima ? 'bottom' : 'top'
+          }}
+          className="z-[70] overflow-hidden rounded-lg border border-borda bg-elevado shadow-2xl ring-1 ring-black/20"
+        >
+          {children(aoFechar)}
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  )
+}
+
+/** Dica no tema do app: aparece ao parar o mouse em cima (no lugar do aviso cinza do sistema). */
+export function Dica({ texto, children, className = '' }: { texto: ReactNode; children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  return (
+    <span
+      ref={ref}
+      className={`inline-flex ${className}`}
+      onMouseEnter={() => {
+        timer.current = window.setTimeout(() => {
+          const r = ref.current?.getBoundingClientRect()
+          if (r) setPos({ x: r.left + r.width / 2, y: r.top })
+        }, 250)
+      }}
+      onMouseLeave={() => {
+        window.clearTimeout(timer.current)
+        setPos(null)
+      }}
     >
-      {vazio !== undefined && <option value="">{vazio}</option>}
-      {opcoes.map((o) => (
-        <option key={o.id} value={o.id}>
-          {o.nome}
-        </option>
-      ))}
-    </select>
+      {children}
+      {createPortal(
+        <AnimatePresence>
+          {pos && (
+            <motion.div
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0, transition: MOLA.rapida }}
+              exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              style={{ position: 'fixed', left: Math.max(130, Math.min(pos.x, window.innerWidth - 130)), bottom: window.innerHeight - pos.y + 6, translateX: '-50%' }}
+              className="pointer-events-none z-[80] max-w-64 rounded-md border border-borda bg-elevado px-2.5 py-1.5 text-[12px] leading-snug text-texto shadow-xl"
+            >
+              {texto}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+    </span>
+  )
+}
+
+/** Ícone de alerta pequeno com a explicação ao passar o mouse (no lugar de faixas grandes). */
+export function Alerta({ texto, cor = 'amber' }: { texto: ReactNode; cor?: 'amber' | 'red' }) {
+  return (
+    <Dica texto={texto}>
+      <span className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[11px] font-bold ${cor === 'red' ? 'bg-red-500/15 text-red-300' : 'bg-amber-500/15 text-amber-300'}`}>
+        !
+      </span>
+    </Dica>
   )
 }
 
@@ -346,7 +639,7 @@ export function BarraEspaco({
   const cor = livre / capacidade < 0.15 ? 'bg-red-400' : livre / capacidade < 0.3 ? 'bg-amber-400' : 'bg-emerald-400'
   return (
     <div className={`h-1.5 overflow-hidden rounded-full bg-elevado ${className}`}>
-      <div className={`h-full rounded-full ${cor}`} style={{ width: `${usado * 100}%` }} />
+      <motion.div className={`h-full rounded-full ${cor}`} initial={{ width: 0 }} animate={{ width: `${usado * 100}%` }} transition={MOLA.macia} />
     </div>
   )
 }
@@ -362,4 +655,87 @@ export function quando(iso: string | null): string {
   if (seg < 172800) return 'ontem'
   const outroAno = d.getFullYear() !== new Date().getFullYear()
   return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...(outroAno ? { year: 'numeric' } : {}) })
+}
+
+/**
+ * Campo de texto com sugestões no tema do app (no lugar da lista do sistema).
+ * Dá para escolher uma sugestão ou digitar algo novo.
+ */
+export function CampoSugestoes({
+  valor,
+  aoMudar,
+  sugestoes,
+  className = '',
+  placeholder,
+  autoFocus
+}: {
+  valor: string
+  aoMudar: (v: string) => void
+  sugestoes: string[]
+  className?: string
+  placeholder?: string
+  autoFocus?: boolean
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  const [aberto, setAberto] = useState(false)
+  const [ativo, setAtivo] = useState(0)
+  const simples = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const termo = simples(valor.trim())
+  const lista = sugestoes.filter((x) => !termo || simples(x).includes(termo)).filter((x) => simples(x) !== termo).slice(0, 8)
+  const mostrar = aberto && lista.length > 0
+  const escolher = (v: string) => {
+    aoMudar(v)
+    setAberto(false)
+  }
+  return (
+    <>
+      <input
+        ref={ref}
+        value={valor}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        spellCheck={false}
+        onChange={(e) => {
+          aoMudar(e.target.value)
+          setAberto(true)
+          setAtivo(0)
+        }}
+        onFocus={() => setAberto(true)}
+        onBlur={() => setTimeout(() => setAberto(false), 120)}
+        onKeyDown={(e) => {
+          if (!mostrar) return
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            setAtivo((i) => (e.key === 'ArrowDown' ? Math.min(lista.length - 1, i + 1) : Math.max(0, i - 1)))
+          } else if (e.key === 'Enter' || e.key === 'Tab') {
+            if (lista[ativo]) {
+              e.preventDefault()
+              escolher(lista[ativo])
+            }
+          }
+        }}
+        className={className}
+      />
+      <MenuFlutuante ancora={ref} aberto={mostrar} aoFechar={() => setAberto(false)}>
+        {() => (
+          <div className="max-h-64 overflow-y-auto p-1">
+            {lista.map((x, i) => (
+              <button
+                type="button"
+                key={x}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  escolher(x)
+                }}
+                onMouseEnter={() => setAtivo(i)}
+                className={`block w-full truncate rounded-md px-2 py-1.5 text-left text-[13px] ${i === ativo ? 'bg-destaque/20 text-texto' : 'text-suave'}`}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
+      </MenuFlutuante>
+    </>
+  )
 }

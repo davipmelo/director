@@ -18,7 +18,7 @@ import { supabase } from './supabase'
 import { escrever, useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
-import { BarraEspaco, Botao, Mensagem, Modal, PilulaTipo, Seletor, quando } from './ui'
+import { BarraEspaco, Botao, CampoSugestoes, Mensagem, Modal, PilulaTipo, Seletor, quando } from './ui'
 import { descrever, useHistorico } from './historico'
 import { EscolherTipos } from './Tipos'
 import { criarEtapasDoModelo } from './Modelos'
@@ -50,7 +50,7 @@ export function FaixaPastasNovas() {
           <Botao
             principal
             onClick={() => {
-              n.irPara({ t: 'disco', id: disco.id })
+              n.irParaDisco({ t: 'disco', id: disco.id })
               n.setAbaDisco('pastas')
             }}
           >
@@ -87,48 +87,9 @@ export function StatusMedicao() {
 
 
 // =====================================================================
-// Painel da direita: disco conectado que o Director ainda não conhece
-// =====================================================================
-export function PainelVolume({ caminho }: { caminho: string }) {
-  const s = useSincronizacao()
-  const n = useNavegacao()
-  const [registrando, setRegistrando] = useState(false)
-  const v = s.volumes.find((x) => x.caminho === caminho)
-  if (!v) return <div className="p-5 text-suave">Este disco foi desconectado.</div>
-  return (
-    <div className="p-5">
-      <div className="mb-1 text-[12px] text-apagado">Disco conectado</div>
-      <h2 className="mb-1 text-[18px] font-semibold">{v.nome}</h2>
-      <div className="mb-4 text-[12px] text-suave">
-        {tamanhoLegivel(v.livre)} livres de {tamanhoLegivel(v.capacidade)} · {v.formatacao}
-      </div>
-      <BarraEspaco capacidade={v.capacidade} livre={v.livre} className="mb-5 h-2" />
-      <p className="mb-4 leading-relaxed text-suave">
-        O Director ainda não conhece este disco. Se for da produtora, registre para ele acompanhar os projetos que estão aqui.
-        Registrar grava só um arquivo oculto pequeno de identificação; nada mais é mexido.
-      </p>
-      <div className="flex flex-col gap-2">
-        <Botao principal onClick={() => setRegistrando(true)}>
-          {v.identificacao ? 'Cadastrar no Director' : 'Registrar disco'}
-        </Botao>
-        <Botao
-          onClick={() => {
-            s.ignorar(v.uuid, v.nome)
-            n.irPara({ t: 'andamento' })
-          }}
-        >
-          Não é da produtora
-        </Botao>
-      </div>
-      {registrando && <ModalRegistrar volume={v} aoFechar={() => setRegistrando(false)} />}
-    </div>
-  )
-}
-
-// =====================================================================
 // Registrar disco
 // =====================================================================
-function ModalRegistrar({ volume, aoFechar }: { volume: VolumeExterno; aoFechar: () => void }) {
+export function ModalRegistrar({ volume, aoFechar }: { volume: VolumeExterno; aoFechar: () => void }) {
   const s = useSincronizacao()
   const { pessoas } = useEquipe()
   const jaIdentificado = volume.identificacao
@@ -229,153 +190,6 @@ function ModalRegistrar({ volume, aoFechar }: { volume: VolumeExterno; aoFechar:
 type ProjetoResumo = { id: string; nome: string; status: StatusProjeto; cliente: { nome: string } | null }
 
 // =====================================================================
-// Painel da direita: informações de um disco
-// =====================================================================
-export function PainelDisco({ id }: { id: string }) {
-  const s = useSincronizacao()
-  const n = useNavegacao()
-  const a = useAlertas()
-  const { perfil } = useSessao()
-  const { pessoas, porId } = useEquipe()
-  const h = useHistorico()
-  const [erro, setErro] = useState<string | null>(null)
-  const disco = s.discos.find((d) => d.id === id)
-  const volume = s.volumeDoDisco(id)
-  if (!disco) return null
-  const salvar = async (campos: Partial<Disco>) => {
-    setErro(await h.editar('discos', id, campos, descrever(campos, disco.nome)))
-    s.recarregarDiscos()
-  }
-  const quem = disco.ultimo_scan_por ? porId.get(disco.ultimo_scan_por)?.nome : null
-  const lotando = a.lotando.find((l) => l.disco.id === id)
-  const esquecido = discoEsquecido(disco)
-  const qtdProjetos = new Set(s.copias.filter((c) => c.disco_id === id && c.presente).map((c) => c.projeto_id)).size
-  const naoVinculadas = (s.pastas.get(id) ?? []).filter((p) => p.pareceProjeto && !p.projetoId).length
-
-  return (
-    <div className="p-5">
-      <div className="mb-1 flex items-center gap-2">
-        <PilulaTipo tipo={disco.tipo} />
-        {volume ? (
-          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">conectado</span>
-        ) : (
-          <span className={`text-[12px] ${esquecido ? 'text-amber-300' : 'text-apagado'}`}>
-            visto {quando(disco.ultimo_scan_em)}
-            {quem && ` com ${quem.split(' ')[0]}`}
-          </span>
-        )}
-      </div>
-      <h2 className="mb-4 text-[18px] font-semibold">{disco.nome}</h2>
-
-      <BarraEspaco capacidade={disco.capacidade_bytes} livre={disco.livre_bytes} className="h-2" />
-      <div className="mt-1.5 mb-5 flex text-[12px] text-suave">
-        <span>{tamanhoLegivel(disco.livre_bytes)} livres</span>
-        <span className="flex-1" />
-        <span>
-          {tamanhoLegivel(disco.capacidade_bytes)} · {disco.formatacao || '—'}
-        </span>
-      </div>
-
-      {lotando && (
-        <div className="mb-4">
-          <Mensagem tipo="erro">
-            Este disco está lotando.{' '}
-            {lotando.podemSair.length
-              ? `${lotando.podemSair.length} ${lotando.podemSair.length === 1 ? 'projeto pode sair' : 'projetos podem sair'} daqui com segurança (entregues e com cópia de arquivo conferida em outro disco): ${lotando.podemSair.map((p) => p.nome).join(', ')}. Apague à mão, no Finder.`
-              : 'Nenhum projeto daqui está pronto para sair ainda.'}
-          </Mensagem>
-        </div>
-      )}
-      {esquecido && !volume && (
-        <div className="mb-4">
-          <Mensagem tipo="aviso">Faz mais de 6 meses que ninguém conecta este disco. Vale conectar para conferir se ele ainda funciona.</Mensagem>
-        </div>
-      )}
-      {erro && (
-        <div className="mb-4">
-          <Mensagem tipo="erro">{erro}</Mensagem>
-        </div>
-      )}
-
-      <div className="mb-5 grid grid-cols-2 gap-2">
-        <Numero valor={qtdProjetos} rotulo={qtdProjetos === 1 ? 'projeto' : 'projetos'} />
-        <Numero valor={volume ? naoVinculadas : '—'} rotulo="pastas sem vínculo" />
-      </div>
-
-      {volume && (
-        <div className="mb-5 flex flex-col gap-2">
-          <Botao onClick={() => n.setAbaDisco('pastas')}>Ver pastas e vincular…</Botao>
-          <div className="flex gap-2">
-            <Botao className="flex-1" onClick={() => window.director.discos.mostrarNoFinder(volume.caminho, '')}>
-              Abrir no Finder
-            </Botao>
-            <Botao className="flex-1" onClick={() => s.reconferir(id)}>
-              Conferir tamanhos
-            </Botao>
-          </div>
-        </div>
-      )}
-      <StatusMedicao />
-
-      <div className="grid grid-cols-[96px_1fr] items-center gap-x-3 gap-y-2">
-        <span className="text-suave">Marca</span>
-        <CampoTexto valor={disco.marca} aoSalvar={(v) => salvar({ marca: v })} />
-        <span className="text-suave">Finalidade</span>
-        <CampoTexto valor={disco.finalidade} aoSalvar={(v) => salvar({ finalidade: v })} />
-        <span className="text-suave">Responsável</span>
-        <Seletor
-          valor={disco.dono_id}
-          opcoes={pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))}
-          aoMudar={(v) => salvar({ dono_id: v })}
-          vazio="—"
-        />
-        <span className="text-suave">Situação</span>
-        <Seletor<StatusDisco>
-          valor={disco.status}
-          opcoes={[
-            { id: 'ativo', nome: 'Ativo' },
-            { id: 'inativo', nome: 'Inativo' },
-            { id: 'defeito', nome: 'Com defeito' }
-          ]}
-          aoMudar={(v) => v && salvar({ status: v })}
-        />
-        <span className="text-suave">Observações</span>
-        <CampoTexto valor={disco.observacoes} aoSalvar={(v) => salvar({ observacoes: v })} />
-      </div>
-
-      {perfil?.papel === 'admin' && (
-        <div className="mt-10 border-t border-borda pt-3 text-[12px] text-apagado">
-          Admin:{' '}
-          <button
-            className="text-red-300 hover:underline"
-            onClick={async () => {
-              if (!confirm(`Remover "${disco.nome}" do Director? As cópias registradas nele somem do app. Nada é apagado no disco.`)) return
-              const falha = await escrever(supabase.from('discos').delete().eq('id', id))
-              if (falha) setErro(falha)
-              else {
-                s.recarregarDiscos()
-                n.irPara({ t: 'andamento' })
-              }
-            }}
-          >
-            remover disco do Director
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Numero({ valor, rotulo }: { valor: ReactNode; rotulo: string }) {
-  return (
-    <div className="rounded-lg border border-borda bg-fundo px-3 py-2">
-      <div className="text-[18px] font-semibold">{valor}</div>
-      <div className="text-[11px] text-apagado">{rotulo}</div>
-    </div>
-  )
-}
-
-// =====================================================================
 // Meio: pastas de um disco conectado (para vincular a projetos)
 // =====================================================================
 export function PastasDoDisco({ id }: { id: string }) {
@@ -455,7 +269,7 @@ export function PastasDoDisco({ id }: { id: string }) {
   )
 }
 
-function CampoTexto({ valor, aoSalvar }: { valor: string; aoSalvar: (v: string) => void }) {
+export function CampoTexto({ valor, aoSalvar }: { valor: string; aoSalvar: (v: string) => void }) {
   const [rascunho, setRascunho] = useState(valor)
   return (
     <input
@@ -629,8 +443,7 @@ export function ModalVincular({
         {!projetoFixo && modo === 'novo' && (
           <div className="grid grid-cols-2 gap-3">
             <Rotulo texto="Cliente">
-              <input list="vinc-clientes" value={cliente} onChange={(e) => setCliente(e.target.value)} className={classeInput} spellCheck={false} />
-              <datalist id="vinc-clientes">{clientes?.map((c) => <option key={c.id} value={c.nome} />)}</datalist>
+              <CampoSugestoes valor={cliente} aoMudar={setCliente} sugestoes={(clientes ?? []).map((c) => c.nome)} className={classeInput} />
             </Rotulo>
             <Rotulo texto="Nome do projeto">
               <input value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} spellCheck={false} />

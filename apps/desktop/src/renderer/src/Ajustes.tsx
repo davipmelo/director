@@ -1,10 +1,12 @@
-// Preferências: Minha conta, Aparência, Equipe, Clientes, Tipos, Modelos e discos ignorados.
+// Preferências: Geral (aparência e atualizações), Minha conta, Equipe, Clientes, Tipos, Modelos e discos ignorados.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Cliente, Modelo } from '@director/core'
 import { supabase } from './supabase'
 import { escrever, useConsulta } from './dados'
 import { useSessao } from './Sessao'
-import { Botao, Campo, Mensagem, Modal, Seletor } from './ui'
+import { motion } from 'motion/react'
+import { Botao, Camada, Campo, Mensagem, Modal, Seletor } from './ui'
+import { MOLA, troca } from './movimento'
 import { classeInput } from './Projetos'
 import { useHistorico } from './historico'
 import { EditorTipos } from './Tipos'
@@ -12,12 +14,13 @@ import { Avatar } from './ui'
 import { Equipe } from './Equipe'
 import { useTema, type ModoTema } from './tema'
 import { useSincronizacao } from './sincronizacao'
+import type { Atualizacao } from './Atualizacao'
 
-type Aba = 'conta' | 'aparencia' | 'equipe' | 'clientes' | 'tipos' | 'modelos' | 'discos'
+type Aba = 'geral' | 'conta' | 'equipe' | 'clientes' | 'tipos' | 'modelos' | 'discos'
 
 const ABAS: { id: Aba; nome: string }[] = [
+  { id: 'geral', nome: 'Geral' },
   { id: 'conta', nome: 'Minha conta' },
-  { id: 'aparencia', nome: 'Aparência' },
   { id: 'equipe', nome: 'Equipe' },
   { id: 'clientes', nome: 'Clientes' },
   { id: 'tipos', nome: 'Tipos de trabalho' },
@@ -26,28 +29,26 @@ const ABAS: { id: Aba; nome: string }[] = [
 ]
 
 /** Janela de preferências (⌘,): conta, aparência, equipe, clientes, tipos, modelos e discos ignorados. */
-export function Preferencias({ aoFechar }: { aoFechar: () => void }) {
-  const [aba, setAba] = useState<Aba>('conta')
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && !(e.target as HTMLElement).closest('input,textarea') && aoFechar()
-    window.addEventListener('keydown', tecla)
-    return () => window.removeEventListener('keydown', tecla)
-  }, [aoFechar])
+export function Preferencias({ aoFechar, atualizacao }: { aoFechar: () => void; atualizacao: Atualizacao }) {
+  const [aba, setAba] = useState<Aba>('geral')
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-10" onMouseDown={aoFechar}>
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-full max-h-[760px] w-full max-w-5xl overflow-hidden rounded-xl border border-borda bg-fundo shadow-2xl"
-      >
+    <Camada
+      aoFechar={aoFechar}
+      z="z-40"
+      escFechaDigitando={false}
+      painel="flex h-full max-h-[760px] w-full max-w-5xl overflow-hidden rounded-xl border border-borda bg-fundo shadow-2xl"
+    >
+      <>
         <nav className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-borda bg-lateral p-3">
           <div className="mb-2 px-2 pt-1 text-[15px] font-semibold">Preferências</div>
           {ABAS.map((a) => (
             <button
               key={a.id}
               onClick={() => setAba(a.id)}
-              className={`rounded-md px-2.5 py-1.5 text-left ${aba === a.id ? 'bg-elevado text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'}`}
+              className={`relative rounded-md px-2.5 py-1.5 text-left ${aba === a.id ? 'text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'}`}
             >
-              {a.nome}
+              {aba === a.id && <motion.span layoutId="prefs-aba" className="absolute inset-0 rounded-md bg-elevado" transition={MOLA.rapida} />}
+              <span className="relative">{a.nome}</span>
             </button>
           ))}
           <div className="flex-1" />
@@ -56,9 +57,9 @@ export function Preferencias({ aoFechar }: { aoFechar: () => void }) {
           </button>
         </nav>
         <div className="min-w-0 flex-1 overflow-auto">
-          <div className="mx-auto max-w-3xl p-8">
+          <motion.div key={aba} {...troca} className="mx-auto max-w-3xl p-8">
             {aba === 'conta' && <MinhaConta />}
-            {aba === 'aparencia' && <Aparencia />}
+            {aba === 'geral' && <Geral atualizacao={atualizacao} />}
             {aba === 'equipe' && <Equipe />}
             {aba === 'clientes' && <Clientes />}
             {aba === 'tipos' && (
@@ -69,10 +70,44 @@ export function Preferencias({ aoFechar }: { aoFechar: () => void }) {
             )}
             {aba === 'modelos' && <Modelos />}
             {aba === 'discos' && <DiscosIgnorados />}
-          </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      </>
+    </Camada>
+  )
+}
+
+/** Aba Geral: versão do app, atualizações e aparência. */
+function Geral({ atualizacao }: { atualizacao: Atualizacao }) {
+  const [versao, setVersao] = useState('')
+  useEffect(() => {
+    window.director.versao().then(setVersao)
+  }, [])
+  const { estado } = atualizacao
+  const verificando = estado.tipo === 'verificando'
+  return (
+    <>
+      <Cartao titulo="Atualizações">
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="font-medium">Director {versao}</div>
+            <div className="text-[12px] text-suave">
+              {estado.tipo === 'disponivel'
+                ? 'Há uma versão nova. Veja o aviso no topo da janela.'
+                : verificando
+                  ? 'Procurando versão nova…'
+                  : 'O app confere sozinho toda vez que abre.'}
+            </div>
+            {atualizacao.aviso && <div className="mt-1 text-[12px] text-destaque">{atualizacao.aviso}</div>}
+          </div>
+          <Botao onClick={atualizacao.verificar} desabilitado={verificando}>
+            {verificando ? 'Verificando…' : 'Verificar atualizações'}
+          </Botao>
+        </div>
+      </Cartao>
+      <div className="h-6" />
+      <Aparencia />
+    </>
   )
 }
 
@@ -364,11 +399,6 @@ function ModalJuntar({
 // ---------------------------------------------------------------------
 type EtapaModelo = Modelo['etapas'][number]
 
-const AUTOMATICAS = [
-  { id: 'backup_bruto' as const, nome: 'Marca sozinha: backup do bruto' },
-  { id: 'arquivamento' as const, nome: 'Marca sozinha: arquivamento' }
-]
-
 function Modelos() {
   const { perfil } = useSessao()
   const ehAdmin = perfil?.papel === 'admin'
@@ -452,7 +482,7 @@ function EditorModelo({
   }
 
   async function salvar() {
-    const limpas = etapas.filter((e) => e.nome.trim()).map((e) => ({ nome: e.nome.trim(), automatica: e.automatica ?? null }))
+    const limpas = etapas.filter((e) => e.nome.trim()).map((e) => ({ nome: e.nome.trim() }))
     const e = await h.editar('modelos', modelo.id, { nome: nome.trim(), etapas: limpas }, `modelo “${modelo.nome}”`)
     setErro(e && e.includes('duplicate') ? 'Já existe um modelo com esse nome.' : e)
     if (!e) aoSalvar()
@@ -487,29 +517,19 @@ function EditorModelo({
                       onChange={(ev) => mudar(i, { nome: ev.target.value })}
                       className={`${classeInput.replace('w-full ', '')} min-w-0 flex-1`}
                     />
-                    <Seletor
-                      valor={e.automatica ?? null}
-                      opcoes={AUTOMATICAS}
-                      vazio="Manual"
-                      aoMudar={(v) => mudar(i, { automatica: v })}
-                      className="text-[12px]"
-                    />
                     <button disabled={i === 0} onClick={() => mover(i, -1)} className="px-1 text-suave hover:text-texto disabled:opacity-30" title="Subir">↑</button>
                     <button disabled={i === etapas.length - 1} onClick={() => mover(i, 1)} className="px-1 text-suave hover:text-texto disabled:opacity-30" title="Descer">↓</button>
                     <button onClick={() => setEtapas(etapas.filter((_, j) => j !== i))} className="px-1 text-red-300/70 hover:text-red-300" title="Tirar">✕</button>
                   </>
                 ) : (
-                  <span className="flex-1">
-                    {e.nome}
-                    {e.automatica && <span className="ml-2 text-[11px] text-emerald-300">automática</span>}
-                  </span>
+                  <span className="flex-1">{e.nome}</span>
                 )}
               </li>
             ))}
           </ol>
           {podeEditar && (
             <div className="mt-3 flex items-center gap-2">
-              <Botao onClick={() => setEtapas([...etapas, { nome: '', automatica: null }])}>+ Etapa</Botao>
+              <Botao onClick={() => setEtapas([...etapas, { nome: '' }])}>+ Etapa</Botao>
               <Botao perigo onClick={excluir}>
                 Excluir modelo
               </Botao>
