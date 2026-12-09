@@ -11,7 +11,25 @@ permissions:
   contents: write
 
 jobs:
+  # Cria a página da versão ANTES de gerar os instaladores. Sem isso, Mac e Windows
+  # (que rodam ao mesmo tempo) criavam cada um a sua página, e a versão saía duplicada.
+  # Se a página já existir (ex.: criada à mão com as notas), não mexe nela.
+  preparar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Criar a página da versão
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A página da versão $TAG já existe."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "${TAG#v}" --notes "Notas em breve."
+          fi
+
   build:
+    needs: preparar
     strategy:
       fail-fast: false
       matrix:
