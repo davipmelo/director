@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Ícone do Director: quadrado preto/cinza com uma claquete amarela. -->
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3a3d"/>
+      <stop offset="1" stop-color="#18181a"/>
+    </linearGradient>
+    <mask id="listras">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <g fill="#000">
+        <!-- listras da haste de baixo -->
+        <path d="M352 478h62l-57.2 82h-62z M476 478h62l-57.2 82h-62z M600 478h62l-57.2 82h-62z"/>
+        <!-- listras da haste de cima (inclinada) -->
+        <g transform="rotate(-14 284 468)">
+          <path d="M352 376h62l-57.2 82h-62z M476 376h62l-57.2 82h-62z M600 376h62l-57.2 82h-62z"/>
+        </g>
+      </g>
+    </mask>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#fundo)"/>
+  <rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+  <g transform="translate(0 -14)">
+  <g fill="#F5B014" mask="url(#listras)">
+    <!-- haste de cima, aberta -->
+    <rect x="284" y="384" width="456" height="66" rx="14" transform="rotate(-14 284 468)"/>
+    <!-- haste de baixo -->
+    <rect x="284" y="486" width="456" height="66" rx="14"/>
+    <!-- corpo -->
+    <rect x="284" y="572" width="456" height="200" rx="22"/>
+  </g>
+  <!-- dobradiça -->
+  <circle cx="306" cy="469" r="16" fill="#F5B014"/>
+  </g>
+</svg>

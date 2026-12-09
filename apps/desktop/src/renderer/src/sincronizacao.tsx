@@ -152,17 +152,24 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
           })
           .eq('id', disco.id)
 
-        const encontradas = await api.pastas(vol.caminho)
-        setPastas((m) => new Map(m).set(disco.id, encontradas))
+        const lidas = await api.pastas(vol.caminho)
 
-        const vinculadas = encontradas.filter((p) => p.projetoId)
-        const { data: existentesBrutas } = await supabase.from('copias').select('*').eq('disco_id', disco.id)
+        const vinculadasLidas = lidas.filter((p) => p.projetoId)
+        const { data: existentesBrutas, error: erroCopias } = await supabase.from('copias').select('*').eq('disco_id', disco.id)
         const existentes = (existentesBrutas ?? []) as Copia[]
-        const idsProjetos = [...new Set(vinculadas.map((p) => p.projetoId!))]
-        const { data: projetosValidos } = idsProjetos.length
+        const idsProjetos = [...new Set(vinculadasLidas.map((p) => p.projetoId!))]
+        const { data: projetosValidos, error: erroProjetos } = idsProjetos.length
           ? await supabase.from('projetos').select('id').in('id', idsProjetos)
-          : { data: [] as { id: string }[] }
+          : { data: [] as { id: string }[], error: null }
+        // Sem resposta do banco (ex.: internet caiu): não conclui nada, para não marcar pastas como perdidas.
+        if (erroCopias || erroProjetos) return
         const validos = new Set((projetosValidos ?? []).map((p) => p.id))
+        // Pasta com arquivo de um projeto que foi excluído: volta a ser "sem vínculo" (e sugerida).
+        const encontradas = lidas.map((p) =>
+          p.projetoId && !validos.has(p.projetoId) ? { ...p, projetoId: null, vinculoOrfao: true, pareceProjeto: true } : p
+        )
+        setPastas((m) => new Map(m).set(disco.id, encontradas))
+        const vinculadas = encontradas.filter((p) => p.projetoId)
         const caminhosAchados = new Set(vinculadas.map((p) => p.caminho_relativo))
         const agora = new Date().toISOString()
         const medir: Medicao[] = []

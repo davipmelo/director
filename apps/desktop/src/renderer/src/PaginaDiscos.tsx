@@ -8,12 +8,13 @@ import { supabase } from './supabase'
 import { escrever, useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
+import { copiar, useMenuContexto } from './menuContexto'
 import { useNavegacao } from './navegacao'
 import { useProjetos, type ProjetoLista } from './Projetos'
 import { discoEsquecido, useAlertas } from './Alertas'
 import { descrever, useHistorico } from './historico'
 import { CampoTexto, ModalRegistrar, PastasDoDisco, StatusMedicao } from './Discos'
-import { Alerta, BARRA_STATUS, BarraEspaco, Botao, Mensagem, PilulaTipo, Seletor, quando } from './ui'
+import { Alerta, AlertaLista, BARRA_STATUS, BarraEspaco, Botao, Mensagem, PilulaTipo, Seletor, quando } from './ui'
 import { MOLA, troca, virarPagina } from './movimento'
 import { ColunaAjustavel } from './ListaProjetos'
 
@@ -23,15 +24,46 @@ const ehMac = () => window.director.plataforma === 'darwin'
 function useSituacaoDisco() {
   const s = useSincronizacao()
   const a = useAlertas()
+  const n = useNavegacao()
   const { porId } = useEquipe()
   return (d: Disco) => {
     const conectado = !!s.volumeDoDisco(d.id)
     const lotando = a.lotando.find((l) => l.disco.id === d.id)
+    const esquecido = discoEsquecido(d)
     const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome.split(' ')[0] : null
+    const sumidas = s.copias.filter((c) => c.disco_id === d.id && !c.presente).length
+    // Avisos do disco, mostrados no "!" ao lado do nome.
+    const avisos: ReactNode[] = []
+    if (lotando)
+      avisos.push(
+        <>
+          <span className="font-medium text-texto">Está lotando</span> ({tamanhoLegivel(d.livre_bytes)} livres).{' '}
+          {lotando.podemSair.length ? (
+            <>
+              {lotando.podemSair.length === 1 ? 'Este projeto pode sair' : 'Estes projetos podem sair'} daqui com segurança (entregues e com
+              cópia de arquivo conferida em outro disco). Apague à mão, no Finder:
+              <span className="mt-1.5 flex flex-wrap gap-1">
+                {lotando.podemSair.map((p) => (
+                  <button key={p.id} onClick={() => n.abrirProjeto(p.id)} className="rounded bg-fundo px-1.5 py-0.5 text-texto hover:bg-destaque/20">
+                    {p.nome}
+                  </button>
+                ))}
+              </span>
+            </>
+          ) : (
+            'Nenhum projeto daqui está pronto para sair ainda.'
+          )}
+        </>
+      )
+    if (esquecido && !conectado) avisos.push('Faz mais de 6 meses que ninguém conecta este disco. Vale conectar para conferir se ele ainda funciona.')
+    if (d.status === 'defeito') avisos.push('Marcado como “com defeito”.')
+    if (sumidas > 0)
+      avisos.push(`${sumidas} ${sumidas === 1 ? 'pasta vinculada não foi encontrada' : 'pastas vinculadas não foram encontradas'} na última leitura.`)
     return {
+      avisos,
       conectado,
       lotando,
-      esquecido: discoEsquecido(d),
+      esquecido,
       pastasNovas: conectado ? s.pastasNovas(d.id).length : 0,
       projetos: new Set(s.copias.filter((c) => c.disco_id === d.id && c.presente).map((c) => c.projeto_id)).size,
       visto: conectado ? 'conectado agora' : `visto ${quando(d.ultimo_scan_em)}${quem ? ` com ${quem}` : ''}`
@@ -43,42 +75,9 @@ function useSituacaoDisco() {
 // Tela de discos: lista à esquerda (com o resumo no topo) e o disco aberto à direita
 // =====================================================================
 export function TelaDiscos() {
-  const n = useNavegacao()
   return (
-    <AnimatePresence mode="popLayout" initial={false}>
-      {n.modoDiscos === 'porDisco' ? (
-        <motion.div key="porDisco" {...troca} className="absolute inset-0 overflow-y-auto">
-          <VisaoPorDisco />
-        </motion.div>
-      ) : (
-        <motion.div key="unificado" {...troca} className="absolute inset-0 flex">
-          <TelaUnificada />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  )
-}
-
-/** Botão do topo da tela Discos para trocar entre os dois modos. */
-export function EscolherModoDiscos() {
-  const n = useNavegacao()
-  return (
-    <div className="inline-flex rounded-lg border border-borda bg-painel p-0.5 text-[12px]">
-      {(
-        [
-          ['unificado', 'Unificado'],
-          ['porDisco', 'Por disco']
-        ] as const
-      ).map(([id, nome]) => (
-        <button
-          key={id}
-          onClick={() => n.setModoDiscos(id)}
-          className={`relative rounded-md px-2.5 py-0.5 whitespace-nowrap transition-colors ${n.modoDiscos === id ? 'text-texto' : 'text-apagado hover:text-texto'}`}
-        >
-          {n.modoDiscos === id && <motion.span layoutId="modo-discos" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-elevado" />}
-          <span className="relative">{nome}</span>
-        </button>
-      ))}
+    <div className="absolute inset-0 flex">
+      <TelaUnificada />
     </div>
   )
 }
@@ -141,6 +140,7 @@ function discosEmOrdem(discos: Disco[]) {
 function ListaDiscos() {
   const s = useSincronizacao()
   const n = useNavegacao()
+  const abrirMenu = useMenuContexto()
   const a = useAlertas()
   const situacao = useSituacaoDisco()
   const novos = useVolumesNovos()
@@ -172,7 +172,7 @@ function ListaDiscos() {
           </div>
           {a.copiaUnica.length > 0 && (
             <button
-              onClick={() => n.irPara({ t: 'atencao', chave: 'copiaUnica' })}
+              onClick={() => n.abrirComFiltro({ aviso: 'copiaUnica' })}
               className="shrink-0 border-b border-borda px-3 py-1.5 text-left text-[12px] text-amber-300 hover:bg-elevado/50"
             >
               {a.copiaUnica.length} {a.copiaUnica.length === 1 ? 'projeto está' : 'projetos estão'} em um disco só ›
@@ -213,10 +213,27 @@ function ListaDiscos() {
                     const x = situacao(d)
                     const ativo = n.discoAberto?.t === 'disco' && n.discoAberto.id === d.id
                     return (
-                      <ItemLista key={d.id} ativo={ativo} apagado={d.status !== 'ativo'} aoClicar={() => n.abrirDisco({ t: 'disco', id: d.id })}>
+                      <ItemLista
+                        key={d.id}
+                        ativo={ativo}
+                        apagado={d.status !== 'ativo'}
+                        aoClicar={() => n.abrirDisco({ t: 'disco', id: d.id })}
+                        aoMenu={(e) => {
+                          const v = s.volumeDoDisco(d.id)
+                          abrirMenu(e, [
+                            { rotulo: 'Abrir', aoClicar: () => n.abrirDisco({ t: 'disco', id: d.id }) },
+                            !!v && { rotulo: 'Abrir no Finder', aoClicar: () => window.director.discos.mostrarNoFinder(v.caminho, '') },
+                            !!v && { rotulo: 'Ler o disco de novo', aoClicar: () => s.reconferir(d.id) },
+                            'separador',
+                            { rotulo: 'Ver projetos deste disco', aoClicar: () => n.abrirComFiltro({ disco: d.id }) }
+                          ])
+                        }}
+                      >
                         <div className="flex items-center gap-2">
                           <PilulaTipo tipo={d.tipo} mini />
-                          <span className={`min-w-0 flex-1 truncate ${ativo ? 'font-medium text-texto' : 'text-texto/90'}`}>{d.nome}</span>
+                          <span className={`min-w-0 truncate ${ativo ? 'font-medium text-texto' : 'text-texto/90'}`}>{d.nome}</span>
+                          <AlertaLista itens={x.avisos} />
+                          <span className="flex-1" />
                           {x.pastasNovas > 0 && <span title={`${x.pastasNovas} pastas novas`} className="h-1.5 w-1.5 rounded-full bg-sky-400" />}
                           {x.conectado && <span title="Conectado agora" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
                           <span className="text-[11px] text-apagado tabular-nums">{tamanhoLegivel(d.livre_bytes)}</span>
@@ -228,12 +245,8 @@ function ListaDiscos() {
                               {x.projetos} {x.projetos === 1 ? 'projeto' : 'projetos'}
                             </span>
                             <span>·</span>
-                            <span className={`min-w-0 flex-1 truncate ${x.conectado ? 'text-emerald-300' : x.esquecido ? 'text-amber-300' : ''}`}>{x.visto}</span>
-                            {x.lotando && <span className="text-red-300">lotando</span>}
+                            <span className={`min-w-0 flex-1 truncate ${x.conectado ? 'text-emerald-300' : ''}`}>{x.visto}</span>
                           </div>
-                        )}
-                        {largura >= 420 && (d.marca || d.finalidade) && (
-                          <div className="mt-0.5 truncate text-[11px] text-apagado">{[d.marca, d.finalidade].filter(Boolean).join(' · ')}</div>
                         )}
                       </ItemLista>
                     )
@@ -249,21 +262,57 @@ function ListaDiscos() {
   )
 }
 
+/** Grupo da lista de discos que abre e fecha clicando no título (fica guardado neste Mac). */
 function GrupoLista({ titulo, qtd, children }: { titulo: string; qtd: number; children: ReactNode }) {
+  const chave = `director:discos-grupo-fechado:${titulo}`
+  const [fechado, setFechado] = useState(() => localStorage.getItem(chave) === '1')
+  const alternar = () => {
+    localStorage.setItem(chave, fechado ? '0' : '1')
+    setFechado(!fechado)
+  }
   return (
     <div>
-      <div className="sticky top-0 z-[1] flex items-center gap-2 bg-fundo/95 px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide text-apagado uppercase backdrop-blur">
+      <button
+        onClick={alternar}
+        className="group/grupo sticky top-0 z-[1] flex w-full items-center gap-2 bg-fundo/95 px-3 pt-3 pb-1.5 text-left text-[11px] font-semibold tracking-wide text-apagado uppercase backdrop-blur hover:text-suave"
+      >
         {titulo} <span className="font-normal tabular-nums">{qtd}</span>
-      </div>
-      {children}
+        <span className="flex-1" />
+        <span className={`transition-transform duration-200 ${fechado ? '' : 'rotate-90'}`}>›</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {!fechado && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1, transition: MOLA.suave }}
+            exit={{ height: 0, opacity: 0, transition: { duration: 0.15 } }}
+            className="overflow-hidden"
+          >
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
-function ItemLista({ ativo, apagado, aoClicar, children }: { ativo: boolean; apagado?: boolean; aoClicar: () => void; children: ReactNode }) {
+function ItemLista({
+  ativo,
+  apagado,
+  aoClicar,
+  aoMenu,
+  children
+}: {
+  ativo: boolean
+  apagado?: boolean
+  aoClicar: () => void
+  aoMenu?: (e: React.MouseEvent) => void
+  children: ReactNode
+}) {
   return (
     <button
       onClick={aoClicar}
+      onContextMenu={aoMenu}
       className={`relative mx-1.5 block w-[calc(100%-12px)] rounded-md px-2.5 py-2 text-left transition-colors ${ativo ? '' : 'hover:bg-elevado/50'} ${apagado ? 'opacity-55' : ''}`}
     >
       {ativo && <motion.span layoutId="disco-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-destaque/15" />}
@@ -318,11 +367,23 @@ function PaginaDisco({ id }: { id: string }) {
         {/* Cabeçalho */}
         <div className="mb-1 flex items-center gap-2">
           <PilulaTipo tipo={disco.tipo} />
-          <span className={`text-[12px] ${x.conectado ? 'text-emerald-300' : x.esquecido ? 'text-amber-300' : 'text-apagado'}`}>{x.visto}</span>
-          {x.esquecido && !volume && <Alerta texto="Faz mais de 6 meses que ninguém conecta este disco. Vale conectar para conferir se ele ainda funciona." />}
+          <span className={`text-[12px] ${x.conectado ? 'text-emerald-300' : 'text-apagado'}`}>{x.visto}</span>
         </div>
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <h2 className="min-w-0 flex-1 truncate text-[24px] font-semibold tracking-tight">{disco.nome}</h2>
+          <h2 className="min-w-0 truncate text-[24px] font-semibold tracking-tight">{disco.nome}</h2>
+          {/* Avisos do disco no "!" (passe o mouse; clique para deixar aberto) */}
+          <AlertaLista itens={x.avisos} />
+          {/* Pastas novas: etiqueta discreta que leva à aba "Pastas sem vínculo" */}
+          {x.pastasNovas > 0 && (
+            <button
+              onClick={() => n.setAbaDisco('pastas')}
+              className="flex items-center gap-1.5 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[12px] text-sky-300 hover:bg-sky-500/25"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+              {x.pastasNovas} {x.pastasNovas === 1 ? 'pasta nova' : 'pastas novas'}
+            </button>
+          )}
+          <span className="flex-1" />
           {volume && (
             <div className="flex gap-2">
               <Botao onClick={() => window.director.discos.mostrarNoFinder(volume.caminho, '')}>Abrir no Finder</Botao>
@@ -353,30 +414,8 @@ function PaginaDisco({ id }: { id: string }) {
 
         <StatusMedicao />
 
-        {/* Alertas */}
+        {/* Erros ao salvar */}
         <AnimatePresence initial={false}>
-          {x.lotando && (
-            <motion.div key="lotando" {...troca} className="mb-4">
-              <Mensagem tipo="erro">
-                <div className="mb-1 font-medium">Este disco está lotando.</div>
-                {x.lotando.podemSair.length ? (
-                  <>
-                    {x.lotando.podemSair.length === 1 ? 'Este projeto pode sair' : 'Estes projetos podem sair'} daqui com segurança
-                    (entregues e com cópia de arquivo conferida em outro disco). Apague à mão, no Finder:
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {x.lotando.podemSair.map((p) => (
-                        <button key={p.id} onClick={() => n.abrirProjeto(p.id)} className="rounded-md bg-red-500/15 px-2 py-0.5 hover:bg-red-500/25">
-                          {p.nome}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  'Nenhum projeto daqui está pronto para sair ainda.'
-                )}
-              </Mensagem>
-            </motion.div>
-          )}
           {erro && (
             <motion.div key="erro" {...troca} className="mb-4">
               <Mensagem tipo="erro">{erro}</Mensagem>
@@ -427,6 +466,7 @@ function PaginaDisco({ id }: { id: string }) {
                   opcoes={pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))}
                   aoMudar={(v) => salvar({ dono_id: v })}
                   vazio="—"
+                  discreto
                 />
                 <span className="text-suave">Situação</span>
                 <Seletor<StatusDisco>
@@ -437,6 +477,7 @@ function PaginaDisco({ id }: { id: string }) {
                     { id: 'defeito', nome: 'Com defeito' }
                   ]}
                   aoMudar={(v) => v && salvar({ status: v })}
+                  discreto
                 />
                 <span className="text-suave">Observações</span>
                 <CampoTexto valor={disco.observacoes} aoSalvar={(v) => salvar({ observacoes: v })} />
@@ -447,10 +488,16 @@ function PaginaDisco({ id }: { id: string }) {
               </div>
             </div>
             {perfil?.papel === 'admin' && (
-              <div className="mt-4 px-1 text-[12px] text-apagado">
-                Admin:{' '}
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.04] px-3.5 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 font-medium">
+                    Remover disco
+                    <span className="rounded bg-elevado px-1.5 text-[10px] font-normal text-apagado uppercase">admin</span>
+                  </div>
+                  <div className="mt-0.5 text-[12px] leading-snug text-apagado">Tira o disco do Director. Nada é apagado no disco.</div>
+                </div>
                 <button
-                  className="text-red-300 hover:underline"
+                  className="shrink-0 rounded-md border border-red-500/40 px-3 py-1.5 text-[13px] text-red-300 transition-colors hover:bg-red-500/15"
                   onClick={async () => {
                     if (!confirm(`Remover "${disco.nome}" do Director? As cópias registradas nele somem do app. Nada é apagado no disco.`)) return
                     const falha = await escrever(supabase.from('discos').delete().eq('id', id))
@@ -461,7 +508,7 @@ function PaginaDisco({ id }: { id: string }) {
                     }
                   }}
                 >
-                  remover disco do Director
+                  Remover…
                 </button>
               </div>
             )}
@@ -482,6 +529,8 @@ function TabelaCopias({
   aoAbrir: (id: string) => void
   vazio?: string
 }) {
+  const abrirMenu = useMenuContexto()
+  const s = useSincronizacao()
   if (!linhas.length)
     return vazio ? (
       <div className="rounded-xl border border-dashed border-borda px-4 py-4 text-center text-[12px] text-apagado">{vazio}</div>
@@ -505,6 +554,14 @@ function TabelaCopias({
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0, transition: { ...MOLA.suave, delay: Math.min(i, 12) * 0.02 } }}
           onClick={() => p && aoAbrir(p.id)}
+          onContextMenu={(e) => {
+            const v = s.volumeDoDisco(c.disco_id)
+            abrirMenu(e, [
+              !!p && { rotulo: 'Abrir projeto', aoClicar: () => aoAbrir(p!.id) },
+              c.presente && !!v && { rotulo: 'Mostrar no Finder', aoClicar: () => window.director.discos.mostrarNoFinder(v!.caminho, c.caminho_relativo) },
+              { rotulo: 'Copiar caminho da pasta', aoClicar: () => copiar(c.caminho_relativo) }
+            ])
+          }}
           title={c.caminho_relativo}
           className={`grid w-full grid-cols-[minmax(0,1fr)_84px_120px_110px_90px] items-center gap-3 border-b border-borda/60 px-4 py-2.5 text-left transition-colors last:border-0 hover:bg-elevado/50 ${
             c.presente ? '' : 'opacity-50'
@@ -531,72 +588,6 @@ function TabelaCopias({
           <span className={`text-right text-[12px] ${c.verificado_em ? 'text-suave' : 'text-apagado'}`}>{quando(c.verificado_em)}</span>
         </motion.button>
       ))}
-    </div>
-  )
-}
-
-// =====================================================================
-// Modo "Por disco": cada disco com a sua lista de projetos
-// =====================================================================
-function VisaoPorDisco() {
-  const s = useSincronizacao()
-  const n = useNavegacao()
-  const { projetos } = useProjetos()
-  const situacao = useSituacaoDisco()
-  const discos = discosEmOrdem(s.discos)
-  const grupos: [string, Disco[]][] = [
-    ['SSDs · trabalho', discos.filter((d) => d.status === 'ativo' && d.tipo === 'SSD')],
-    ['HDs · arquivo', discos.filter((d) => d.status === 'ativo' && d.tipo === 'HD')],
-    ['Inativos e com defeito', discos.filter((d) => d.status !== 'ativo')]
-  ]
-  const linhasDo = (id: string) =>
-    s.copias
-      .filter((c) => c.disco_id === id)
-      .map((c) => ({ c, p: projetos?.find((p) => p.id === c.projeto_id) }))
-      .sort((x, y) => Number(y.c.presente) - Number(x.c.presente) || (x.p?.nome ?? '').localeCompare(y.p?.nome ?? ''))
-
-  if (!discos.length)
-    return <div className="flex h-full items-center justify-center p-12 text-center text-suave">Nenhum disco registrado ainda.</div>
-
-  return (
-    <div className="mx-auto max-w-[1100px] px-7 pt-6 pb-12">
-      {grupos.map(([titulo, lista]) =>
-        lista.length ? (
-          <div key={titulo} className="mb-8">
-            <Titulo texto={titulo} qtd={lista.length} />
-            <div className="flex flex-col gap-5">
-              {lista.map((d) => {
-                const x = situacao(d)
-                const linhas = linhasDo(d.id)
-                return (
-                  <section key={d.id} className={d.status !== 'ativo' ? 'opacity-60' : ''}>
-                    {/* Cabeçalho do disco: clique para abrir no modo unificado */}
-                    <button
-                      onClick={() => n.irParaDisco({ t: 'disco', id: d.id })}
-                      title="Abrir este disco"
-                      className="mb-2 flex w-full items-center gap-2.5 rounded-md px-1 py-1 text-left hover:bg-elevado/40"
-                    >
-                      <PilulaTipo tipo={d.tipo} />
-                      <span className="text-[15px] font-semibold">{d.nome}</span>
-                      {x.conectado && <span title="Conectado agora" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-                      <span className={`truncate text-[12px] ${x.conectado ? 'text-emerald-300' : x.esquecido ? 'text-amber-300' : 'text-apagado'}`}>
-                        {x.visto}
-                      </span>
-                      {x.lotando && <span className="text-[12px] text-red-300">lotando</span>}
-                      <span className="flex-1" />
-                      <span className="shrink-0 text-[12px] text-suave tabular-nums">
-                        {tamanhoLegivel(d.livre_bytes)} <span className="text-apagado">livres de {tamanhoLegivel(d.capacidade_bytes)}</span>
-                      </span>
-                      <BarraEspaco capacidade={d.capacidade_bytes} livre={d.livre_bytes} className="h-1.5 w-24 shrink-0" />
-                    </button>
-                    <TabelaCopias linhas={linhas} aoAbrir={n.abrirProjeto} vazio="Nenhum projeto vinculado neste disco." />
-                  </section>
-                )
-              })}
-            </div>
-          </div>
-        ) : null
-      )}
     </div>
   )
 }
@@ -663,14 +654,6 @@ function Numero({ valor, rotulo, cor, aoClicar }: { valor: ReactNode; rotulo: st
       <div className={`text-[20px] leading-tight font-semibold tabular-nums ${cor ?? ''}`}>{valor}</div>
       <div className="mt-0.5 text-[11px] leading-tight text-apagado">{rotulo}</div>
     </motion.button>
-  )
-}
-
-function Titulo({ texto, qtd }: { texto: string; qtd: number }) {
-  return (
-    <h3 className="mb-3 flex items-center gap-2 px-1 text-[11px] font-semibold tracking-wide text-apagado uppercase">
-      {texto} <span className="font-normal">{qtd}</span>
-    </h3>
   )
 }
 

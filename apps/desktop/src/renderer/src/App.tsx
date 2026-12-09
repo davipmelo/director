@@ -12,7 +12,7 @@ import { Lateral } from './Lateral'
 import { Centro } from './Centro'
 import { ProvedorMovimento } from './movimento'
 import { Preferencias } from './Ajustes'
-import { FaixaPastasNovas } from './Discos'
+import { ProvedorMenuContexto } from './menuContexto'
 
 export function App() {
   const { carregando, sessao, perfil } = useSessao()
@@ -26,7 +26,9 @@ export function App() {
         <ProvedorSincronizacao>
           <ProvedorProjetos>
             <ProvedorNavegacao>
-              <Principal />
+              <ProvedorMenuContexto>
+                <Principal />
+              </ProvedorMenuContexto>
             </ProvedorNavegacao>
           </ProvedorProjetos>
         </ProvedorSincronizacao>
@@ -39,7 +41,7 @@ export function App() {
 function Principal() {
   const n = useNavegacao()
   const atualizacao = useAtualizacao()
-  // Atalhos: ⌘1 Início, ⌘2 Todos, ⌘3 Discos, ⌘, abre as preferências.
+  // Atalhos: ⌘1 Início, ⌘2 Projetos, ⌘3 Discos, ⌘, abre as preferências.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
@@ -65,7 +67,6 @@ function Principal() {
           faixas={
             <>
               <FaixaAtualizacao atualizacao={atualizacao} />
-              <FaixaPastasNovas />
             </>
           }
         />

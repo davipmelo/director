@@ -7,22 +7,15 @@ import { useSincronizacao } from './sincronizacao'
 import type { ProjetoLista } from './Projetos'
 import { Seletor, situacaoPrazo } from './ui'
 import { AnimatePresence, motion } from 'motion/react'
-import { MOLA, popover } from './movimento'
+import { popover } from './movimento'
+import { FILTROS_VAZIOS, TITULOS_ATENCAO, type Backup, type ChaveAtencao, type Filtros, type Prazo } from './navegacao'
 
-type Prazo = 'atrasado' | 'semana' | 'sem'
-type Backup = 'sem' | 'falta' | 'unica' | 'ok'
+export { FILTROS_VAZIOS, type Filtros }
 
-export type Filtros = {
-  status: StatusProjeto | null
-  cliente: string | null
-  tipo: string | null
-  pessoa: string | null
-  prazo: Prazo | null
-  disco: string | null
-  backup: Backup | null
-}
+/** Projetos de cada aviso (calculados em useAvisos, no Centro). */
+export type Avisos = Record<ChaveAtencao, Set<string>>
 
-export const FILTROS_VAZIOS: Filtros = { status: null, cliente: null, tipo: null, pessoa: null, prazo: null, disco: null, backup: null }
+const AVISOS = (Object.keys(TITULOS_ATENCAO) as ChaveAtencao[]).map((id) => ({ id, nome: TITULOS_ATENCAO[id] }))
 
 const PRAZOS: { id: Prazo; nome: string }[] = [
   { id: 'atrasado', nome: 'Atrasados' },
@@ -36,7 +29,8 @@ const BACKUPS: { id: Backup; nome: string; peso: number }[] = [
   { id: 'sem', nome: 'Sem cópia', peso: 0 }
 ]
 
-export function passaNosFiltros(p: ProjetoLista, f: Filtros): boolean {
+export function passaNosFiltros(p: ProjetoLista, f: Filtros, avisos: Avisos): boolean {
+  if (f.aviso && !avisos[f.aviso].has(p.id)) return false
   if (f.status && p.status !== f.status) return false
   if (f.cliente && p.cliente_id !== f.cliente) return false
   if (f.tipo && !p.tipos.includes(f.tipo)) return false
@@ -110,7 +104,7 @@ export function BotaoFiltros({
         </button>
         <AnimatePresence>
         {aberto && (
-          <motion.div {...popover} style={{ transformOrigin: 'top left' }} className="absolute top-full left-0 z-30 mt-1 w-80 rounded-lg border border-borda bg-elevado p-3 shadow-2xl">
+          <motion.div data-menu {...popover} style={{ transformOrigin: "top left" }} className="absolute top-full left-0 z-30 mt-1 w-80 rounded-lg border border-borda bg-elevado p-3 shadow-2xl">
             <div className="grid grid-cols-[72px_1fr] items-center gap-x-3 gap-y-2">
               <Linha nome="Status">
                 <Seletor<StatusProjeto>
@@ -153,6 +147,9 @@ export function BotaoFiltros({
                   vazio="Qualquer"
                   className="w-full"
                 />
+              </Linha>
+              <Linha nome="Aviso">
+                <Seletor<ChaveAtencao> valor={filtros.aviso} opcoes={AVISOS} aoMudar={(v) => mudar('aviso', v)} vazio="Qualquer" className="w-full" />
               </Linha>
               <Linha nome="Backup">
                 <Seletor<Backup> valor={filtros.backup} opcoes={BACKUPS} aoMudar={(v) => mudar('backup', v)} vazio="Qualquer" className="w-full" />

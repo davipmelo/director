@@ -334,7 +334,8 @@ export function Seletor<T extends string>({
   icone,
   gatilho,
   titulo,
-  alinhar = 'esquerda'
+  alinhar = 'esquerda',
+  discreto = false
 }: {
   valor: T | null
   opcoes: OpcaoMenu<T>[]
@@ -347,6 +348,8 @@ export function Seletor<T extends string>({
   gatilho?: ReactNode
   titulo?: string
   alinhar?: 'esquerda' | 'direita'
+  /** Sem borda nem seta; elas aparecem só ao passar o mouse (como um campo de texto editável). */
+  discreto?: boolean
 }) {
   const [aberto, setAberto] = useState(false)
   const botao = useRef<HTMLButtonElement>(null)
@@ -371,7 +374,11 @@ export function Seletor<T extends string>({
           gatilho
             ? `outline-none ${className}`
             : `flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left outline-none transition-colors focus-visible:border-destaque/70 ${
-                comFundo ? 'border-transparent hover:brightness-110' : `border-borda bg-painel hover:border-apagado ${aberto ? 'border-apagado' : ''}`
+                discreto
+                  ? `group/sel border-transparent hover:border-borda ${aberto ? 'border-borda' : ''}`
+                  : comFundo
+                    ? 'border-transparent hover:brightness-110'
+                    : `border-borda bg-painel hover:border-apagado ${aberto ? 'border-apagado' : ''}`
               } ${className}`
         }
       >
@@ -380,7 +387,14 @@ export function Seletor<T extends string>({
             {icone && <span className="shrink-0 opacity-70">{icone}</span>}
             {atual?.antes}
             <span className="min-w-0 flex-1 truncate">{atual?.nome ?? vazio ?? ''}</span>
-            <svg width="10" height="10" viewBox="0 0 10 10" className={`shrink-0 opacity-50 transition-transform duration-200 ${aberto ? 'rotate-180' : ''}`}>
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              className={`shrink-0 transition-[transform,opacity] duration-200 ${aberto ? 'rotate-180' : ''} ${
+                discreto ? (aberto ? 'opacity-50' : 'opacity-0 group-hover/sel:opacity-50') : 'opacity-50'
+              }`}
+            >
               <path d="M2.5 3.75 5 6.25l2.5-2.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </>
@@ -590,6 +604,69 @@ export function Alerta({ texto, cor = 'amber' }: { texto: ReactNode; cor?: 'ambe
         !
       </span>
     </Dica>
+  )
+}
+
+/**
+ * "!" amarelo com uma lista numerada de avisos. Passar o mouse mostra a lista;
+ * clicar deixa ela aberta (para clicar em algo dentro dela). Fecha clicando fora ou com Esc.
+ */
+export function AlertaLista({ itens }: { itens: ReactNode[] }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [aberto, setAberto] = useState(false)
+  const [fixo, setFixo] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  if (!itens.length) return null
+  const abrir = () => {
+    window.clearTimeout(timer.current)
+    setAberto(true)
+  }
+  const fecharLogo = () => {
+    if (fixo) return
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setAberto(false), 200)
+  }
+  return (
+    <>
+      {/* span (e não button) para poder ficar dentro de itens clicáveis, como a lista de discos */}
+      <span
+        ref={ref}
+        role="button"
+        tabIndex={0}
+        onMouseEnter={abrir}
+        onMouseLeave={fecharLogo}
+        onClick={(e) => {
+          e.stopPropagation()
+          setFixo(true)
+          abrir()
+        }}
+        className="flex h-[18px] w-[18px] shrink-0 cursor-default items-center justify-center rounded-full bg-amber-500/15 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
+      >
+        !
+      </span>
+      <MenuFlutuante
+        ancora={ref}
+        aberto={aberto}
+        aoFechar={() => {
+          setAberto(false)
+          setFixo(false)
+        }}
+        largura={300}
+      >
+        {() => (
+          <div onMouseEnter={abrir} onMouseLeave={fecharLogo} className="px-3 py-2.5 text-[12px] leading-snug">
+            <ol className="flex flex-col gap-1.5">
+              {itens.map((t, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="shrink-0 text-apagado tabular-nums">{i + 1}.</span>
+                  <div className="min-w-0">{t}</div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </MenuFlutuante>
+    </>
   )
 }
 

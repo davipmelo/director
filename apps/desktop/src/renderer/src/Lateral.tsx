@@ -1,16 +1,16 @@
 // Barra da esquerda: por onde navegar (com a contagem ao lado) e, ocupando o resto,
 // um resumo do dia que se atualiza sozinho. Cada linha do resumo leva ao lugar certo.
-import { type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { STATUS_ATIVOS, dataLocal, diasAte, tamanhoLegivel } from '@director/core'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
-import { mesmaFonte, useNavegacao, type ChaveAtencao, type Fonte } from './navegacao'
+import { TITULOS_ATENCAO, mesmaFonte, useNavegacao, type ChaveAtencao, type Fonte } from './navegacao'
 import { useProjetos } from './Projetos'
 import { useAlertas } from './Alertas'
-import { useFiltroFonte, TITULOS_ATENCAO } from './Centro'
 import { useMencoes } from './Mencoes'
-import { Avatar, BarraEspaco, SeloPrazo } from './ui'
+import { Avatar, BarraEspaco, PilulaTipo, SeloPrazo, quando } from './ui'
+import { useEquipe } from './dados'
 import { MOLA } from './movimento'
 import { IconeDiscos, IconeEngrenagem, IconeInicio, IconeTodos } from './icones'
 
@@ -19,13 +19,11 @@ export function Lateral() {
   const n = useNavegacao()
   const s = useSincronizacao()
   const { projetos } = useProjetos()
-  const naFonte = useFiltroFonte()
   const mencoes = useMencoes()
   const ehMac = window.director.plataforma === 'darwin'
   const tecla = ehMac ? '⌘' : 'Ctrl '
 
   const lista = projetos ?? []
-  const conta = (f: Fonte) => (projetos ? lista.filter((p) => naFonte(f, p)).length : undefined)
   const eu = perfil!.id
 
   // "Início": etapas e entregas abertas que estão comigo em projetos em andamento.
@@ -46,8 +44,15 @@ export function Lateral() {
 
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-borda bg-lateral">
-      <div className={`arrastavel flex h-12 shrink-0 items-end pb-2 ${ehMac ? 'pl-[84px]' : 'pl-4'}`}>
+      {/* Nome e versão, alinhados com os botões de fechar/maximizar da janela (e com folga deles). */}
+      <div className={`arrastavel flex h-12 shrink-0 items-center gap-1.5 ${ehMac ? 'pl-[96px]' : 'pl-4'}`}>
         <span className="text-[14px] font-semibold tracking-tight">Director</span>
+        <Versao />
+      </div>
+
+      {/* Data de hoje: primeiro item da barra */}
+      <div className="shrink-0 px-[18px] pt-1 pb-1 text-[12px] font-medium text-suave first-letter:uppercase">
+        {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
       </div>
 
       <nav className="flex shrink-0 flex-col gap-px px-2 pt-2 pb-3">
@@ -58,7 +63,7 @@ export function Lateral() {
             </span>
           )}
         </Item>
-        <Item fonte={{ t: 'todos' }} icone={<IconeTodos />} nome="Todos" qtd={conta({ t: 'todos' })} />
+        <Item fonte={{ t: 'todos' }} icone={<IconeTodos />} nome="Projetos" qtd={projetos ? lista.filter((p) => !p.acervo).length : undefined} />
         <Item fonte={{ t: 'discos' }} icone={<IconeDiscos />} nome="Discos" qtd={s.discos.length}>
           {novosVolumes > 0 && <span className="rounded bg-sky-500/15 px-1 text-[10px] text-sky-300">novo</span>}
           {conectados > 0 && <span title={`${conectados} conectado(s) agora`} className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
@@ -117,7 +122,6 @@ function ResumoDoDia() {
   const a = useAlertas()
   const { projetos } = useProjetos()
   const lista = (projetos ?? []).filter((p) => p.status !== 'cancelado' && !p.acervo)
-  const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
 
   // Próximas entregas (as atrasadas aparecem primeiro, por serem as mais antigas).
   const entregas = lista
@@ -143,6 +147,15 @@ function ResumoDoDia() {
     }
   }
   const espacos = [espaco('SSD'), espaco('HD')].filter((e) => e.qtd > 0)
+  const discosAtivos = s.discos
+    .filter((d) => d.status === 'ativo')
+    .sort((x, y) => x.tipo.localeCompare(y.tipo) * -1 || x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }))
+  const { porId } = useEquipe()
+  // Discos agrupados (SSDs / HDs) ou um por um; fica guardado neste Mac.
+  const [modoDiscos, setModoDiscos] = useState<'agrupado' | 'individual'>(
+    () => (localStorage.getItem('director:lateral-discos') as 'agrupado' | 'individual') ?? 'agrupado'
+  )
+  useEffect(() => localStorage.setItem('director:lateral-discos', modoDiscos), [modoDiscos])
 
   // Backup: o que antes ficava no grupo "Atenção".
   const backup = (
@@ -155,13 +168,12 @@ function ResumoDoDia() {
   ).filter((x) => x.qtd > 0)
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto border-t border-borda px-2 pt-3 pb-3">
-      <div className="px-2.5 pb-2.5 text-[12px] font-medium text-suave first-letter:uppercase">{hoje}</div>
+    <div className="min-h-0 flex-1 overflow-y-auto border-t border-borda px-2">
 
       <Bloco
         titulo="Entregas"
         detalhe={atrasadas > 0 ? <span className="text-red-300">{atrasadas} atrasada{atrasadas > 1 ? 's' : ''}</span> : null}
-        aoVerTudo={atrasadas > 0 ? () => n.irPara({ t: 'atencao', chave: 'atrasados' }) : undefined}
+        aoVerTudo={atrasadas > 0 ? () => n.abrirComFiltro({ aviso: 'atrasados' }) : undefined}
       >
         {proximas.length === 0 && <Vazio>Nenhuma entrega com prazo.</Vazio>}
         {proximas.map(({ e, p }) => (
@@ -184,9 +196,47 @@ function ResumoDoDia() {
       )}
 
       {espacos.length > 0 && (
-      <Bloco titulo="Discos">
-        {espacos.map((e) => (
-          <button key={e.nome} onClick={() => n.irPara({ t: 'discos' })} className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-elevado/60">
+      <Bloco
+        titulo="Discos"
+        acao={
+          <button
+            onClick={() => setModoDiscos(modoDiscos === 'agrupado' ? 'individual' : 'agrupado')}
+            title={modoDiscos === 'agrupado' ? 'Mostrar cada disco' : 'Juntar SSDs e HDs'}
+            className="rounded px-1 text-apagado hover:bg-elevado hover:text-texto"
+          >
+            {modoDiscos === 'agrupado' ? 'um por um' : 'agrupar'}
+          </button>
+        }
+      >
+        {modoDiscos === 'individual' &&
+          discosAtivos.map((d) => {
+            const conectado = !!s.volumeDoDisco(d.id)
+            const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome.split(' ')[0] : null
+            return (
+              <button
+                key={d.id}
+                onClick={() => n.irParaDisco({ t: 'disco', id: d.id })}
+                title={conectado ? 'Conectado agora' : `Visto ${quando(d.ultimo_scan_em)}${quem ? ` com ${quem}` : ''}`}
+                className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-elevado/60"
+              >
+                <div className="mb-1 flex items-center gap-1.5 text-[12px]">
+                  <PilulaTipo tipo={d.tipo} mini />
+                  <span className="min-w-0 flex-1 truncate text-suave">{d.nome}</span>
+                  {conectado ? (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-apagado tabular-nums">
+                      <IconeRelogio />
+                      {vistoCurto(d.ultimo_scan_em)}
+                    </span>
+                  )}
+                </div>
+                <BarraEspaco capacidade={d.capacidade_bytes} livre={d.livre_bytes} className="h-1" />
+              </button>
+            )
+          })}
+        {modoDiscos === 'agrupado' && espacos.map((e) => (
+          <button key={e.nome} onClick={() => n.navegar({ t: 'discos' })} className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-elevado/60">
             <div className="mb-1 flex items-baseline text-[12px]">
               <span className="flex-1 text-suave">{e.nome}</span>
               <span className="text-[11px] text-apagado tabular-nums">{tamanhoLegivel(e.livre)} livres</span>
@@ -200,7 +250,7 @@ function ResumoDoDia() {
       {backup.length > 0 && (
         <Bloco titulo="Backup">
           {backup.map((x) => (
-            <Linha key={x.chave} aoClicar={() => n.irPara({ t: 'atencao', chave: x.chave })}>
+            <Linha key={x.chave} aoClicar={() => n.abrirComFiltro({ aviso: x.chave })}>
               <span className="min-w-0 flex-1 truncate">{TITULOS_ATENCAO[x.chave]}</span>
               <span className="shrink-0 text-[11px] text-apagado tabular-nums">{x.qtd}</span>
             </Linha>
@@ -219,13 +269,27 @@ function quandoGrava(iso: string): string {
   return dataLocal(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric' }).replace('.', '').replace(',', '')
 }
 
-function Bloco({ titulo, detalhe, aoVerTudo, children }: { titulo: string; detalhe?: ReactNode; aoVerTudo?: () => void; children: ReactNode }) {
+function Bloco({
+  titulo,
+  detalhe,
+  aoVerTudo,
+  acao,
+  children
+}: {
+  titulo: string
+  detalhe?: ReactNode
+  aoVerTudo?: () => void
+  acao?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <div className="mb-3.5">
+    // Cada bloco separado por uma linha, como os botões de cima.
+    <div className="-mx-2 border-borda px-2 pt-2.5 pb-3 not-first:border-t">
       <div className="flex items-center gap-2 px-2.5 pb-1 text-[11px]">
         <span className="font-semibold tracking-wide text-apagado uppercase">{titulo}</span>
         {detalhe}
         <span className="flex-1" />
+        {acao}
         {aoVerTudo && (
           <button onClick={aoVerTudo} className="text-apagado hover:text-texto">
             ver ›
@@ -251,4 +315,36 @@ function Linha({ aoClicar, titulo, children }: { aoClicar: () => void; titulo?: 
 
 function Vazio({ children }: { children: ReactNode }) {
   return <div className="px-2.5 py-1 text-[12px] text-apagado">{children}</div>
+}
+
+/** Quando o disco foi lido pela última vez: hora se foi hoje, senão a data ("08/12"). */
+function vistoCurto(iso: string | null): string {
+  if (!iso) return 'nunca'
+  const d = new Date(iso)
+  const hoje = new Date()
+  if (d.toDateString() === hoje.toDateString()) return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', ...(d.getFullYear() !== hoje.getFullYear() && { year: '2-digit' }) })
+}
+
+function IconeRelogio() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round">
+      <circle cx="8" cy="8" r="6.2" />
+      <path d="M8 4.8V8l2.2 1.4" />
+    </svg>
+  )
+}
+
+/** Selinho com a versão do app, ao lado do nome "Director". */
+function Versao() {
+  const [versao, setVersao] = useState('')
+  useEffect(() => {
+    window.director.versao().then(setVersao)
+  }, [])
+  if (!versao) return null
+  return (
+    <span className="rounded border border-borda px-1 py-px text-[10px] leading-none text-apagado tabular-nums select-none">
+      {versao}
+    </span>
+  )
 }

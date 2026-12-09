@@ -5,74 +5,33 @@
 // Trocar de tela ou de item vira a página: a nova entra pela direita, a antiga sai pela esquerda.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEquipe } from './dados'
-import { useNavegacao, type Fonte } from './navegacao'
+import { TITULOS_ATENCAO, TITULOS_FONTE, useNavegacao } from './navegacao'
+import type { Avisos } from './Filtros'
 import { useAlertas } from './Alertas'
-import { NovoProjeto, useProjetos, type ProjetoLista } from './Projetos'
+import { NovoProjeto, useProjetos } from './Projetos'
 import { ListaProjetos, useEstadoLista } from './ListaProjetos'
 import { Comigo } from './Resumo'
-import { EscolherModoDiscos, TelaDiscos } from './PaginaDiscos'
+import { TelaDiscos } from './PaginaDiscos'
 import { Botao, Mensagem, situacaoPrazo } from './ui'
 import { ProjetoAberto } from './Projeto'
 import { instantaneo, virarPagina } from './movimento'
 
-/** Nome da fonte escolhida na barra da esquerda, para o título do meio. */
-export function useTituloFonte(): (f: Fonte) => string {
-  const { tipoPorId } = useEquipe()
-  const { projetos } = useProjetos()
-  return (f) => {
-    switch (f.t) {
-      case 'todos':
-        return 'Todos os projetos'
-      case 'comigo':
-        return 'Início'
-      case 'atencao':
-        return TITULOS_ATENCAO[f.chave]
-      case 'cliente':
-        return projetos?.find((p) => p.cliente_id === f.id)?.cliente?.nome ?? 'Cliente'
-      case 'tipo':
-        return tipoPorId.get(f.id)?.nome ?? 'Tipo'
-      case 'discos':
-        return 'Discos'
-    }
-  }
-}
-
-export const TITULOS_ATENCAO = {
-  atrasados: 'Com entrega atrasada',
-  semArquivo: 'Falta guardar no HD',
-  divergentes: 'Cópias que não batem',
-  semCopia: 'Sem pasta vinculada',
-  copiaUnica: 'Cópia única'
-}
-
-/** Projetos que entram numa fonte da barra da esquerda. */
-export function useFiltroFonte(): (f: Fonte, p: ProjetoLista) => boolean {
+/** Projetos de cada aviso, para o filtro "Aviso" da lista. */
+export function useAvisos(): Avisos {
   const a = useAlertas()
-  const ids = useMemo(
+  const { projetos } = useProjetos()
+  return useMemo(
     () => ({
+      atrasados: new Set(
+        (projetos ?? []).filter((p) => situacaoPrazo(p.prazo) === 'atrasado' && p.status !== 'cancelado').map((p) => p.id)
+      ),
       semArquivo: new Set(a.semArquivo.map((p) => p.id)),
       divergentes: new Set(a.divergentes.map((p) => p.id)),
       semCopia: new Set(a.semCopia.map((p) => p.id)),
       copiaUnica: new Set(a.copiaUnica.map((p) => p.id))
     }),
-    [a.semArquivo, a.divergentes, a.semCopia, a.copiaUnica]
+    [projetos, a.semArquivo, a.divergentes, a.semCopia, a.copiaUnica]
   )
-  return (f, p) => {
-    switch (f.t) {
-      case 'todos':
-        return !p.acervo
-      case 'atencao':
-        if (f.chave === 'atrasados') return situacaoPrazo(p.prazo) === 'atrasado' && p.status !== 'cancelado'
-        return ids[f.chave].has(p.id)
-      case 'cliente':
-        return p.cliente_id === f.id
-      case 'tipo':
-        return p.tipos.includes(f.id)
-      default:
-        return false
-    }
-  }
 }
 
 type Tela = 'projetos' | 'comigo' | 'discos'
@@ -93,31 +52,48 @@ function useCorrendo() {
 
 export function Centro({ faixas }: { faixas?: ReactNode }) {
   const n = useNavegacao()
-  const { projetos, erro } = useProjetos()
-  const titulo = useTituloFonte()
-  const naFonte = useFiltroFonte()
+  const { projetos, erro, recarregar } = useProjetos()
+  // Projeto recém-criado: espera ele chegar na lista para abrir (senão abriria o primeiro da lista).
+  const [aguardando, setAguardando] = useState<string | null>(null)
+  const avisos = useAvisos()
   const [correndo, setCorrendo] = useCorrendo()
 
   const tela: Tela = n.fonte.t === 'comigo' ? 'comigo' : n.fonte.t === 'discos' ? 'discos' : 'projetos'
 
-  const daFonte = useMemo(
-    () => (projetos ?? []).filter((p) => naFonte(n.fonte, p)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [projetos, JSON.stringify(n.fonte), naFonte]
-  )
-  const lista = useEstadoLista(daFonte)
+  // Projetos do acervo ficam de fora, a não ser quando um aviso está filtrando.
+  const comAviso = !!n.filtros.aviso
+  const daFonte = useMemo(() => (projetos ?? []).filter((p) => !p.acervo || comAviso), [projetos, comAviso])
+  const lista = useEstadoLista(daFonte, avisos)
 
   // Sempre há um projeto aberto: se nenhum (ou se o aberto saiu da lista), abre o primeiro.
   const idsNaLista = useMemo(() => new Set(lista.filtrada.map((p) => p.id)), [lista.filtrada])
   useEffect(() => {
     if (tela !== 'projetos' || !projetos) return
+    if (aguardando) {
+      if (!idsNaLista.has(aguardando)) return // ainda não chegou
+      const p = lista.filtrada.find((x) => x.id === aguardando)
+      if (p && lista.recolhidos.includes(p.status)) lista.alternarGrupo(p.status)
+      n.abrir(aguardando)
+      const id = aguardando
+      setAguardando(null)
+      // Rola a lista até o projeto novo ficar no meio.
+      setTimeout(() => document.querySelector(`[data-item="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350)
+      return
+    }
     if (n.projetoId && idsNaLista.has(n.projetoId)) return
     const primeiro = lista.visiveis[0] ?? lista.filtrada[0]
     if (primeiro) n.abrir(primeiro.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tela, projetos, idsNaLista, n.projetoId])
+  }, [tela, projetos, idsNaLista, n.projetoId, aguardando])
 
-  // Atalhos: ⌘N novo projeto; ↑ ↓ pulam de projeto na lista.
+  // Se o projeto novo não aparecer em alguns segundos (ex.: sem internet), para de esperar.
+  useEffect(() => {
+    if (!aguardando) return
+    const t = setTimeout(() => setAguardando(null), 8000)
+    return () => clearTimeout(t)
+  }, [aguardando])
+
+  // Atalhos: ⌘N novo projeto; ↑ ↓ pulam de projeto na lista; ESC volta para a página anterior.
   const ultimaTecla = useRef(0)
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -129,6 +105,11 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
       }
       const alvo = e.target as HTMLElement
       if (alvo.closest('input,textarea,select,[contenteditable=true]')) return
+      if (e.key === 'Escape' && n.voltarPara) {
+        e.preventDefault()
+        n.voltar()
+        return
+      }
       if (tela === 'projetos' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         const v = lista.visiveis
         if (!v.length) return
@@ -154,15 +135,38 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
     <div className="flex h-full min-w-0 flex-1 flex-col">
       {/* Barra de cima */}
       <div className="arrastavel flex h-12 shrink-0 items-center gap-3 border-b border-borda px-5">
+        {n.voltarPara && (
+          <button
+            onClick={n.voltar}
+            title="Voltar (esc)"
+            className="nao-arrastavel -ml-1.5 flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-suave hover:bg-elevado hover:text-texto"
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+            {TITULOS_FONTE[n.voltarPara.t]}
+          </button>
+        )}
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.h1 key={JSON.stringify(n.fonte)} {...virarPagina} className="min-w-0 truncate text-[15px] font-semibold">
-            {titulo(n.fonte)}
+          <motion.h1 key={n.fonte.t} {...virarPagina} className="min-w-0 truncate text-[15px] font-semibold">
+            {TITULOS_FONTE[n.fonte.t]}
           </motion.h1>
         </AnimatePresence>
         {contagem && <span className="shrink-0 text-[12px] text-apagado tabular-nums">{contagem}</span>}
+        {tela === 'projetos' && n.filtros.aviso && (
+          <span className="nao-arrastavel flex shrink-0 items-center gap-1 rounded-full bg-destaque/15 py-0.5 pr-1 pl-2.5 text-[12px] text-destaque">
+            {TITULOS_ATENCAO[n.filtros.aviso]}
+            <button
+              onClick={() => n.setFiltros({ ...n.filtros, aviso: null })}
+              title="Tirar este filtro"
+              className="rounded-full px-1 hover:bg-destaque/20"
+            >
+              ✕
+            </button>
+          </span>
+        )}
         <div className="flex-1" />
         <div className="nao-arrastavel flex shrink-0 items-center gap-2">
-          {tela === 'discos' && <EscolherModoDiscos />}
           <Botao principal onClick={() => n.setCriando(true)}>
             Novo projeto
           </Botao>
@@ -216,7 +220,10 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
           aoFechar={() => n.setCriando(false)}
           aoCriar={(id) => {
             n.setCriando(false)
+            lista.setTexto('')
+            setAguardando(id)
             n.abrirProjeto(id)
+            recarregar()
           }}
         />
       )}

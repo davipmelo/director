@@ -29,6 +29,8 @@ export type PastaEncontrada = {
   nivel: number
   pareceProjeto: boolean
   projetoId: string | null
+  /** Tinha um .director.json de um projeto que foi excluído: conta como pasta sem vínculo. */
+  vinculoOrfao?: boolean
 }
 
 export type Disco = {
