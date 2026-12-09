@@ -21,6 +21,10 @@ const discos = {
     ipcRenderer.invoke('discos:cancelar-medicao', caminho, relativo),
   vincular: (caminho: string, relativo: string, ident: IdentificacaoPasta, substituir = false): Promise<void> =>
     ipcRenderer.invoke('discos:vincular', caminho, relativo, ident, substituir),
+  escolherPasta: (caminho: string | null): Promise<{ volume: string; pasta: PastaEncontrada } | null> =>
+    ipcRenderer.invoke('discos:escolher-pasta', caminho),
+  analisar: (caminho: string, relativo: string): Promise<{ temVideo: boolean; temFoto: boolean; dataGravacao: string | null }> =>
+    ipcRenderer.invoke('discos:analisar', caminho, relativo),
   mostrarNoFinder: (caminho: string, relativo: string): Promise<void> =>
     ipcRenderer.invoke('discos:mostrar', caminho, relativo),
   aoMudar: (callback: () => void): (() => void) => {

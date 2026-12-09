@@ -28,6 +28,7 @@ import { EscolherTipos } from './Tipos'
 import { AplicarModelo } from './Modelos'
 import { CaixaComentario, TextoComMencoes, acharMencoes } from './Mencoes'
 import { IconeCopiar, IconeOk } from './icones'
+import { copiar, useMenuContexto } from './menuContexto'
 
 const campo = classeInput.replace('w-full ', '')
 
@@ -354,8 +355,27 @@ function Etapas({
   aoErro: (e: string | null) => void
 }) {
   const h = useHistorico()
+  const abrirMenu = useMenuContexto()
   const [aplicando, setAplicando] = useState(false)
   const feitas = etapas.filter((e) => e.status === 'feito').length
+  const menuEtapa = (ev: React.MouseEvent, e: Etapa) =>
+    abrirMenu(ev, [
+      { rotulo: e.status === 'feito' ? 'Desmarcar feito' : 'Marcar como feito', aoClicar: () => salvar(e, { status: e.status === 'feito' ? 'a_fazer' : 'feito' }) },
+      { rotulo: 'Mudar status', submenu: STATUS_ETAPA.map((st) => ({ rotulo: st.nome, marcado: e.status === st.id, aoClicar: () => salvar(e, { status: st.id }) })) },
+      'separador',
+      {
+        rotulo: 'Duplicar',
+        aoClicar: async () =>
+          aoErro(
+            await h.criar(
+              'etapas',
+              { projeto_id: projetoId, nome: `${e.nome} (cópia)`, responsavel_id: e.responsavel_id, ordem: (etapas.at(-1)?.ordem ?? -1) + 1 },
+              `etapa “${e.nome}” duplicada`
+            )
+          )
+      },
+      { rotulo: 'Excluir etapa', perigo: true, aoClicar: async () => aoErro(await h.apagar('etapas', e.id, `etapa “${e.nome}” removida`)) }
+    ])
   return (
     <Secao
       className="mt-5"
@@ -367,7 +387,7 @@ function Etapas({
         <div className="px-4 py-3 text-suave">Nenhuma etapa ainda. Use “+ Modelo” ou escreva abaixo.</div>
       )}
       {etapas.map((e) => (
-        <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
+        <div key={e.id} onContextMenu={(ev) => menuEtapa(ev, e)} className="group flex items-center gap-3 px-3 py-2">
           <button
             onClick={() => salvar(e, { status: e.status === 'feito' ? 'a_fazer' : 'feito' })}
             title={e.status === 'feito' ? 'Desmarcar' : 'Marcar como feito'}
@@ -432,14 +452,37 @@ function Entregas({
   aoErro: (e: string | null) => void
 }) {
   const h = useHistorico()
+  const abrirMenu = useMenuContexto()
   const aprovadas = entregas.filter((e) => e.status === 'aprovada').length
+  const menuEntrega = (ev: React.MouseEvent, e: Entrega) =>
+    abrirMenu(ev, [
+      {
+        rotulo: e.status === 'aprovada' ? 'Desmarcar aprovada' : 'Marcar como aprovada',
+        aoClicar: () => salvar(e, { status: e.status === 'aprovada' ? 'em_edicao' : 'aprovada' })
+      },
+      { rotulo: 'Mudar status', submenu: STATUS_ENTREGA.map((st) => ({ rotulo: st.nome, marcado: e.status === st.id, aoClicar: () => salvar(e, { status: st.id }) })) },
+      'separador',
+      !!e.prazo && { rotulo: 'Tirar data de entrega', aoClicar: () => salvar(e, { prazo: null }) },
+      {
+        rotulo: 'Duplicar',
+        aoClicar: async () =>
+          aoErro(
+            await h.criar(
+              'entregas',
+              { projeto_id: projetoId, nome: `${e.nome} (cópia)`, prazo: e.prazo, responsavel_id: e.responsavel_id, ordem: (entregas.at(-1)?.ordem ?? -1) + 1 },
+              `entrega “${e.nome}” duplicada`
+            )
+          )
+      },
+      { rotulo: 'Excluir entrega', perigo: true, aoClicar: async () => aoErro(await h.apagar('entregas', e.id, `entrega “${e.nome}” removida`)) }
+    ])
   return (
     <Secao className="mt-5" titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length}` : undefined}>
       {entregas.length === 0 && <div className="px-4 py-3 text-suave">Nenhuma entrega ainda. Escreva abaixo.</div>}
       {entregas.map((e) => {
         const aprovada = e.status === 'aprovada'
         return (
-          <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
+          <div key={e.id} onContextMenu={(ev) => menuEntrega(ev, e)} className="group flex items-center gap-3 px-3 py-2">
             <button
               onClick={() => salvar(e, { status: aprovada ? 'em_edicao' : 'aprovada' })}
               title={aprovada ? 'Desmarcar' : 'Marcar como aprovada'}
@@ -544,7 +587,7 @@ function NovaEntrega({
   )
 }
 
-/** Prazo de uma entrega em "dd/mm", com a cor do prazo; clique abre o calendário. Sem prazo, "+ prazo" só ao passar o mouse. */
+/** Prazo de uma entrega em "dd/mm", com a cor do prazo; clique abre o calendário. Sem prazo, "Data de entrega" só ao passar o mouse. */
 function PrazoEntrega({
   iso,
   apagado,
@@ -565,7 +608,7 @@ function PrazoEntrega({
     }
   }
   return (
-    <div className="relative w-[64px] shrink-0 text-right">
+    <div className="relative min-w-[64px] shrink-0 text-right">
       {iso ? (
         <button
           type="button"
@@ -579,9 +622,9 @@ function PrazoEntrega({
         <button
           type="button"
           onClick={abrir}
-          className={`rounded-md px-1.5 py-0.5 text-[12px] text-apagado hover:bg-elevado hover:text-suave ${sempreVisivel ? '' : 'opacity-0 group-hover:opacity-100'}`}
+          className={`rounded-md px-1.5 py-0.5 text-[12px] whitespace-nowrap text-apagado hover:bg-elevado hover:text-suave ${sempreVisivel ? '' : 'opacity-0 group-hover:opacity-100'}`}
         >
-          + prazo
+          Data de entrega
         </button>
       )}
       <input
@@ -609,6 +652,7 @@ function Referencias({
   aoErro: (e: string | null) => void
 }) {
   const h = useHistorico()
+  const abrirMenu = useMenuContexto()
   const [url, setUrl] = useState('')
   const [titulo, setTitulo] = useState('')
 
@@ -633,7 +677,22 @@ function Referencias({
     <Secao titulo="Referências" detalhe={referencias.length ? String(referencias.length) : undefined} className="">
       {referencias.length === 0 && <div className="px-4 py-3 text-suave">Links de inspiração, roteiro, moodboard, pastas do Drive…</div>}
       {referencias.map((r) => (
-        <div key={r.id} className="group flex items-center gap-3 px-3 py-2">
+        <div
+          key={r.id}
+          onContextMenu={(ev) =>
+            abrirMenu(ev, [
+              { rotulo: 'Abrir link', aoClicar: () => window.open(r.url, '_blank') },
+              { rotulo: 'Copiar link', aoClicar: () => copiar(r.url) },
+              'separador',
+              {
+                rotulo: 'Excluir referência',
+                perigo: true,
+                aoClicar: async () => aoErro(await h.apagar('referencias', r.id, `referência “${r.titulo || r.url}” removida`))
+              }
+            ])
+          }
+          className="group flex items-center gap-3 px-3 py-2"
+        >
           <div className="min-w-0 flex-1">
             <a href={r.url} target="_blank" rel="noreferrer" className="block truncate text-destaque hover:underline">
               {r.titulo || r.url}
@@ -661,6 +720,7 @@ function Referencias({
 // ---------------------------------------------------------------------
 function Mural({ projetoId }: { projetoId: string }) {
   const { perfil } = useSessao()
+  const abrirMenu = useMenuContexto()
   const { porId, pessoas } = useEquipe()
   const [texto, setTexto] = useState('')
   const [erro, setErro] = useState<string | null>(null)
@@ -708,7 +768,24 @@ function Mural({ projetoId }: { projetoId: string }) {
           const autor = a.autor_id ? porId.get(a.autor_id) : null
           const nome = autor?.nome ?? 'Alguém'
           return a.tipo === 'comentario' ? (
-            <div key={a.id} className="group mb-3 rounded-md border border-borda bg-fundo p-3">
+            <div
+              key={a.id}
+              onContextMenu={(ev) => {
+                // Com texto selecionado, deixa o menu normal (copiar) do sistema.
+                if (window.getSelection()?.toString()) return
+                abrirMenu(ev, [
+                  { rotulo: 'Copiar texto', aoClicar: () => copiar(a.texto) },
+                  (a.autor_id === perfil?.id || perfil?.papel === 'admin') && 'separador',
+                  (a.autor_id === perfil?.id || perfil?.papel === 'admin') && {
+                    rotulo: 'Apagar comentário',
+                    perigo: true,
+                    aoClicar: async () =>
+                      confirm('Apagar este comentário?') && setErro(await escrever(supabase.from('atividades').delete().eq('id', a.id)))
+                  }
+                ])
+              }}
+              className="group mb-3 rounded-md border border-borda bg-fundo p-3"
+            >
               <div className="mb-1 flex items-center gap-2 text-[12px]">
                 <Avatar nome={nome} foto={autor?.foto} tamanho={18} />
                 <span className="font-medium">{nome}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   STATUS_PROJETO,
   lerNomeDePasta,
@@ -25,50 +25,6 @@ import { criarEtapasDoModelo } from './Modelos'
 import { Rotulo, classeInput } from './Projetos'
 import { useNavegacao } from './navegacao'
 import { discoEsquecido, useAlertas } from './Alertas'
-
-// =====================================================================
-// Faixa de pastas novas (topo do meio)
-// =====================================================================
-/** Faixa quando um disco conectado tem pastas novas que parecem projeto. */
-export function FaixaPastasNovas() {
-  const s = useSincronizacao()
-  const n = useNavegacao()
-  const [dispensados, setDispensados] = useState<string[]>([])
-  const avisos = s.discos
-    .filter((d) => s.volumeDoDisco(d.id) && !dispensados.includes(d.id))
-    .map((d) => ({ disco: d, qtd: s.pastasNovas(d.id).length }))
-    .filter((a) => a.qtd > 0)
-  if (!avisos.length) return null
-  return (
-    <div className="flex flex-col">
-      {avisos.map(({ disco, qtd }) => (
-        <div key={disco.id} className="flex items-center gap-3 border-b border-sky-500/30 bg-sky-500/10 px-5 py-2 text-[13px] text-sky-100">
-          <span className="min-w-0 flex-1 truncate">
-            <b className="font-medium">{disco.nome}</b> está conectado: {qtd} {qtd === 1 ? 'pasta nova parece' : 'pastas novas parecem'}{' '}
-            projeto e {qtd === 1 ? 'ainda não está vinculada' : 'ainda não estão vinculadas'}.
-          </span>
-          <Botao
-            principal
-            onClick={() => {
-              n.irParaDisco({ t: 'disco', id: disco.id })
-              n.setAbaDisco('pastas')
-            }}
-          >
-            Ver {qtd === 1 ? 'pasta' : 'pastas'}
-          </Botao>
-          <Botao
-            onClick={() => {
-              s.marcarPastasVistas(disco.id)
-              setDispensados([...dispensados, disco.id])
-            }}
-          >
-            Ignorar
-          </Botao>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 export function StatusMedicao() {
   const s = useSincronizacao()
@@ -302,7 +258,7 @@ export function ModalVincular({
 }) {
   const s = useSincronizacao()
   const lido = lerNomeDePasta(pasta.nome)
-  const [modo, setModo] = useState<'existente' | 'novo'>(projetoFixo ? 'existente' : 'existente')
+  const [modo, setModo] = useState<'existente' | 'novo'>(projetoFixo ? 'existente' : 'novo')
   const [projetoId, setProjetoId] = useState<string | null>(projetoFixo?.id ?? null)
   const [busca, setBusca] = useState(lido.projeto)
   const [cliente, setCliente] = useState(lido.cliente)
@@ -316,6 +272,38 @@ export function ModalVincular({
     return video ? [video.id] : []
   })
   const [modeloId, setModeloId] = useState<string | null>(null)
+
+  // Sugestões tiradas da própria pasta (data dos vídeos da câmera e tipo pelos arquivos).
+  // Só preenche o que a pessoa ainda não mexeu.
+  const mexeu = useRef({ data: false, tipos: false })
+  const [analise, setAnalise] = useState<'analisando' | 'pronta' | null>(null)
+  const [dataSugerida, setDataSugerida] = useState(false)
+  useEffect(() => {
+    if (projetoFixo) return
+    let vivo = true
+    setAnalise('analisando')
+    window.director.discos
+      .analisar(volume.caminho, pasta.caminho_relativo)
+      .then((r) => {
+        if (!vivo) return
+        if (!lido.data && r.dataGravacao && !mexeu.current.data) {
+          setData(r.dataGravacao)
+          setDataSugerida(true)
+        }
+        if (!mexeu.current.tipos && (r.temVideo || r.temFoto)) {
+          const comeca = (letra: string) =>
+            todosTipos.find((t) => t.nome.normalize('NFD').toLowerCase().startsWith(letra))?.id
+          const novos = [r.temVideo && comeca('v'), r.temFoto && comeca('f')].filter((x): x is string => !!x)
+          if (novos.length) setTipos(novos)
+        }
+        setAnalise('pronta')
+      })
+      .catch(() => vivo && setAnalise(null))
+    return () => {
+      vivo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [volume.caminho, pasta.caminho_relativo])
   const { dados: modelos } = useConsulta<Modelo[]>(() => supabase.from('modelos').select('*').order('nome'), [], [])
   const [papel, setPapel] = useState<PapelCopia>(disco.tipo === 'SSD' ? 'trabalho' : 'arquivo')
   const [estado, setEstado] = useState<EstadoCopia>('bruto')
@@ -368,7 +356,8 @@ export function ModalVincular({
 
       const ident = { projeto_id: id, projeto_nome: nomeProjeto }
       try {
-        await window.director.discos.vincular(volume.caminho, pasta.caminho_relativo, ident)
+        // Se o arquivo da pasta aponta para um projeto que não existe mais, substitui sem perguntar.
+        await window.director.discos.vincular(volume.caminho, pasta.caminho_relativo, ident, !!pasta.vinculoOrfao)
       } catch (err) {
         if (!String(err).includes('JA_VINCULADA')) throw err
         if (!confirm('Esta pasta já está vinculada a outro projeto. Substituir o vínculo pelo projeto escolhido?')) {
@@ -405,7 +394,7 @@ export function ModalVincular({
 
         {!projetoFixo && (
           <div className="flex rounded-md border border-borda p-0.5">
-            {(['existente', 'novo'] as const).map((m) => (
+            {(['novo', 'existente'] as const).map((m) => (
               <button
                 type="button"
                 key={m}
@@ -449,7 +438,18 @@ export function ModalVincular({
               <input value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} spellCheck={false} />
             </Rotulo>
             <Rotulo texto="Data de gravação">
-              <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={classeInput} />
+              <input
+                type="date"
+                value={data}
+                onChange={(e) => {
+                  mexeu.current.data = true
+                  setDataSugerida(false)
+                  setData(e.target.value)
+                }}
+                className={classeInput}
+              />
+              {lido.data && <span className="text-[11px] text-apagado">tirada do nome da pasta</span>}
+              {!lido.data && dataSugerida && <span className="text-[11px] text-apagado">tirada dos vídeos da câmera, confira</span>}
             </Rotulo>
             <Rotulo texto="Status">
               <Seletor<StatusProjeto>
@@ -461,8 +461,15 @@ export function ModalVincular({
             </Rotulo>
             <div className="col-span-2">
               <Rotulo texto="Tipo de trabalho" grupo>
-                <EscolherTipos valor={tipos} aoMudar={setTipos} />
+                <EscolherTipos
+                  valor={tipos}
+                  aoMudar={(v) => {
+                    mexeu.current.tipos = true
+                    setTipos(v)
+                  }}
+                />
               </Rotulo>
+              {analise === 'analisando' && <div className="mt-1 text-[11px] text-apagado">Olhando os arquivos da pasta…</div>}
             </div>
             <div className="col-span-2">
               <Rotulo texto="Etapas a partir do modelo">
@@ -532,13 +539,33 @@ export function ModalEscolherPasta({ projeto, aoFechar }: { projeto: { id: strin
   const [discoId, setDiscoId] = useState<string | null>(conectados[0]?.id ?? null)
   const [busca, setBusca] = useState('')
   const [escolhida, setEscolhida] = useState<PastaEncontrada | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
   const disco = conectados.find((d) => d.id === discoId)
   const volume = discoId ? s.volumeDoDisco(discoId) : undefined
   const termo = busca.trim().toLowerCase()
-  const pastas = (discoId ? s.pastas.get(discoId) ?? [] : [])
-    .filter((p) => !p.projetoId)
+  const livres = (discoId ? s.pastas.get(discoId) ?? [] : []).filter((p) => !p.projetoId)
+  const sugeridas = livres.filter((p) => p.pareceProjeto)
+  // Começa nas sugeridas; se o app não sugeriu nenhuma, já mostra todas.
+  const [todas, setTodas] = useState(false)
+  const verTodas = todas || sugeridas.length === 0
+  const pastas = (verTodas ? livres : sugeridas)
     .filter((p) => !termo || p.caminho_relativo.toLowerCase().includes(termo))
     .sort((a, b) => Number(b.pareceProjeto) - Number(a.pareceProjeto))
+
+  async function escolherNoFinder() {
+    setErro(null)
+    try {
+      const r = await window.director.discos.escolherPasta(volume?.caminho ?? null)
+      if (!r) return
+      const d = s.discos.find((x) => s.volumeDoDisco(x.id)?.caminho === r.volume)
+      if (!d) throw new Error('Essa pasta está num disco que ainda não foi registrado no Director. Registre o disco em Discos primeiro.')
+      setDiscoId(d.id)
+      setEscolhida(r.pasta)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setErro(msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    }
+  }
 
   if (escolhida && disco && volume)
     return <ModalVincular disco={disco} volume={volume} pasta={escolhida} projetoFixo={projeto} aoFechar={aoFechar} />
@@ -556,6 +583,24 @@ export function ModalEscolherPasta({ projeto, aoFechar }: { projeto: { id: strin
             <Seletor valor={discoId} opcoes={conectados.map((d) => ({ id: d.id, nome: d.nome }))} aoMudar={setDiscoId} className="py-1.5" />
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Filtrar pastas…" className={classeInput} spellCheck={false} autoFocus />
           </div>
+          <div className="flex items-center gap-2">
+            {sugeridas.length > 0 && (
+              <div className="flex rounded-md border border-borda p-0.5 text-[12px]">
+                {([false, true] as const).map((t) => (
+                  <button
+                    key={String(t)}
+                    onClick={() => setTodas(t)}
+                    className={`rounded px-2.5 py-0.5 ${verTodas === t ? 'bg-elevado text-texto' : 'text-suave hover:text-texto'}`}
+                  >
+                    {t ? 'Todas as pastas' : `Sugeridas (${sugeridas.length})`}
+                  </button>
+                ))}
+              </div>
+            )}
+            <span className="flex-1" />
+            <Botao onClick={escolherNoFinder}>Escolher no Finder…</Botao>
+          </div>
+          {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
           <div className="max-h-80 overflow-auto rounded-md border border-borda">
             {pastas.slice(0, 400).map((p) => (
               <button
@@ -567,7 +612,9 @@ export function ModalEscolherPasta({ projeto, aoFechar }: { projeto: { id: strin
                 {p.caminho_relativo}
               </button>
             ))}
-            {pastas.length === 0 && <div className="p-3 text-suave">Nenhuma pasta encontrada.</div>}
+            {pastas.length === 0 && (
+              <div className="p-3 text-suave">Nenhuma pasta encontrada aqui. Use “Escolher no Finder…” para apontar a pasta.</div>
+            )}
           </div>
         </div>
       )}

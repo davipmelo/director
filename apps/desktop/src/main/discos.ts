@@ -8,10 +8,10 @@
 // Eles são criados com a opção "wx", que falha se o arquivo já existir,
 // então nada é sobrescrito sem um pedido explícito de "substituir".
 
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { promises as fsp, watch, statfsSync, type FSWatcher } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import type {
   IdentificacaoDisco,
   IdentificacaoPasta,
@@ -23,7 +23,6 @@ const RAIZ_VOLUMES = '/Volumes'
 const ARQUIVO_DISCO = '.director-disk.json'
 const ARQUIVO_PASTA = '.director.json'
 const PROFUNDIDADE_MAXIMA = 4
-const LIMITE_PASTAS = 8000
 const IGNORAR = new Set([
   '$RECYCLE.BIN',
   'System Volume Information',
@@ -152,20 +151,45 @@ export async function registrarDisco(caminhoVolume: string, ident: Identificacao
 }
 
 // ---------------------------------------------------------------------
-// Procurar pastas (até 4 níveis). Não entra em pastas já vinculadas.
+// Procurar pastas
 // ---------------------------------------------------------------------
-/** Subpasta típica de projeto: "00-Finalizados", "01 - Projeto", "02 - Vídeos"… */
-const PADRAO_SUBPASTA = /^\d{2}\s*-\s*\S/
+// Duas coisas acontecem na mesma passada:
+//   1. Achar as pastas vinculadas (.director.json) em QUALQUER profundidade,
+//      para que renomear ou mover a pasta dentro do disco não a "perca".
+//   2. Listar as pastas até 4 níveis, para sugerir e escolher na tela.
+// Não entra em pastas vinculadas nem em pastas que parecem projeto
+// (o que está dentro delas é material do projeto).
+
+/** "AAAA_MM_DD - Cliente - Projeto": nome no padrão da produtora. */
 const PADRAO_PROJETO = /^\d{4}_\d{2}_\d{2}\s*-\s*\S/
+/** Nomes típicos de subpasta interna de projeto, depois do número ("01 - Projeto", "02 - Vídeos"…). */
+const NOMES_SUBPASTA =
+  /^(finalizad[oa]s?|projetos?|videos?|trilhas?|diversos?|audios?|brutos?|fotos?|grafismos?|legendas?|renders?|exports?|assets?)\b/
+const PACOTES = /\.(app|photoslibrary|fcpbundle|lrdata|aplibrary|bundle|framework|plugin|dvr)$/i
+const LIMITE_VISITAS = 40000 // teto de pastas abertas por disco, para nunca travar
+
+function normalizar(texto: string): string {
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+}
+
+/** "01 - Projeto", "02-Vídeos", "00 - Finalizados" → true; "10 - Outubro" → false. */
+export function ehSubpastaDeProjeto(nome: string): boolean {
+  const m = nome.match(/^\d{2}\s*-\s*(.+)$/)
+  return !!m && NOMES_SUBPASTA.test(normalizar(m[1]))
+}
 
 export async function procurarPastas(caminhoVolume: string): Promise<PastaEncontrada[]> {
   const raiz = dentroDoVolume(caminhoVolume, '')
   const encontradas: PastaEncontrada[] = []
-  // Cada item da fila é uma pasta a abrir; `indice` aponta para a entrada dela em `encontradas` (-1 = raiz).
+  // Cada item da fila é uma pasta a abrir; `indice` aponta para a entrada dela em `encontradas` (-1 = não listada).
   const fila: { relativo: string; nivel: number; indice: number }[] = [{ relativo: '', nivel: 0, indice: -1 }]
+  let visitas = 0
 
-  while (fila.length && encontradas.length < LIMITE_PASTAS) {
+  while (fila.length && visitas < LIMITE_VISITAS) {
     const { relativo, nivel, indice } = fila.shift()!
+    visitas++
+    // Dá um respiro para o app não travar em discos com muitas pastas.
+    if (visitas % 300 === 0) await new Promise((r) => setImmediate(r))
     let itens
     try {
       itens = await fsp.readdir(join(raiz, relativo), { withFileTypes: true })
@@ -177,28 +201,37 @@ export async function procurarPastas(caminhoVolume: string): Promise<PastaEncont
         item.isDirectory() && // ignora arquivos e atalhos (symlinks)
         !item.name.startsWith('.') &&
         !IGNORAR.has(item.name) &&
-        !/\.(app|photoslibrary|fcpbundle)$/.test(item.name)
+        !PACOTES.test(item.name)
+    )
+    const filhas = await Promise.all(
+      subpastas.map(async (item) => {
+        const rel = relativo ? `${relativo}/${item.name}` : item.name
+        const vinculo = await lerJson<IdentificacaoPasta>(join(raiz, rel, ARQUIVO_PASTA))
+        return { nome: item.name, rel, projetoId: vinculo?.projeto_id ?? null }
+      })
     )
 
-    // Estrutura de projeto: pelo menos 2 subpastas no formato "00-Texto" ou "00 - Texto".
-    if (indice >= 0 && subpastas.filter((p) => PADRAO_SUBPASTA.test(p.name)).length >= 2) {
-      encontradas[indice].pareceProjeto = true
+    // Parece projeto: pelo menos 2 subpastas internas típicas ("01 - Projeto", "02 - Vídeos")
+    // e nenhuma subpasta vinculada (se houver, esta é uma pasta que agrupa projetos).
+    const temVinculadaDentro = filhas.some((f) => f.projetoId)
+    if (nivel > 0 && !temVinculadaDentro && subpastas.filter((p) => ehSubpastaDeProjeto(p.name)).length >= 2) {
+      if (indice >= 0) encontradas[indice].pareceProjeto = true
       continue // as subpastas são do projeto: não lista nem desce
     }
-    if (nivel >= PROFUNDIDADE_MAXIMA) continue // só olhamos a estrutura desta pasta
 
-    for (const item of subpastas) {
-      const rel = relativo ? `${relativo}/${item.name}` : item.name
-      const vinculo = await lerJson<IdentificacaoPasta>(join(raiz, rel, ARQUIVO_PASTA))
-      encontradas.push({
-        caminho_relativo: rel,
-        nome: item.name,
-        nivel: nivel + 1,
-        pareceProjeto: PADRAO_PROJETO.test(item.name),
-        projetoId: vinculo?.projeto_id ?? null
-      })
+    for (const f of filhas) {
+      const listar = nivel < PROFUNDIDADE_MAXIMA || !!f.projetoId
+      if (listar) {
+        encontradas.push({
+          caminho_relativo: f.rel,
+          nome: f.nome,
+          nivel: nivel + 1,
+          pareceProjeto: PADRAO_PROJETO.test(f.nome),
+          projetoId: f.projetoId
+        })
+      }
       // Dentro de uma pasta já vinculada não procura mais (as subpastas são do projeto).
-      if (!vinculo) fila.push({ relativo: rel, nivel: nivel + 1, indice: encontradas.length - 1 })
+      if (!f.projetoId) fila.push({ relativo: f.rel, nivel: nivel + 1, indice: listar ? encontradas.length - 1 : -1 })
     }
   }
   return encontradas
@@ -283,6 +316,170 @@ export async function vincularPasta(
 }
 
 // ---------------------------------------------------------------------
+// Escolher uma pasta pelo Finder (janela do próprio macOS)
+// ---------------------------------------------------------------------
+export async function escolherPastaNoFinder(
+  caminhoVolume: string | null
+): Promise<{ volume: string; pasta: PastaEncontrada } | null> {
+  const janela = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const opcoes: Electron.OpenDialogOptions = {
+    title: 'Escolha a pasta do projeto',
+    buttonLabel: 'Escolher',
+    defaultPath: caminhoVolume ? dentroDoVolume(caminhoVolume, '') : RAIZ_VOLUMES,
+    properties: ['openDirectory']
+  }
+  const r = janela ? await dialog.showOpenDialog(janela, opcoes) : await dialog.showOpenDialog(opcoes)
+  if (r.canceled || !r.filePaths[0]) return null
+  const escolhido = resolve(r.filePaths[0])
+  // Só vale pasta dentro de um disco externo: /Volumes/<disco>/<pasta…>
+  const partes = relative(RAIZ_VOLUMES, escolhido).split(sep)
+  if (escolhido.startsWith(RAIZ_VOLUMES + sep) === false || partes.length < 2 || partes[0] === '..')
+    throw new Error('Escolha uma pasta dentro de um HD ou SSD externo (não a raiz do disco).')
+  const volume = join(RAIZ_VOLUMES, partes[0])
+  const rel = partes.slice(1).join('/')
+  const vinculo = await lerJson<IdentificacaoPasta>(join(escolhido, ARQUIVO_PASTA))
+  return {
+    volume,
+    pasta: {
+      caminho_relativo: rel,
+      nome: basename(escolhido),
+      nivel: partes.length - 1,
+      pareceProjeto: PADRAO_PROJETO.test(basename(escolhido)),
+      projetoId: vinculo?.projeto_id ?? null
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+// Analisar pasta: sugestões para "Criar projeto com esta pasta"
+// ---------------------------------------------------------------------
+// Para não pesar, olha no máximo alguns milhares de itens e lê a data de
+// só alguns vídeos (os primeiros em ordem alfabética, que costumam ser os
+// primeiros gravados). Só lê; nunca altera nada.
+const EXT_VIDEO = new Set(['.mp4', '.mov', '.mxf', '.braw', '.r3d', '.crm', '.mts', '.m2ts', '.avi', '.insv'])
+const EXT_FOTO_RAW = new Set([
+  '.cr2', '.cr3', '.nef', '.nrw', '.arw', '.srf', '.sr2', '.raf', '.dng', '.orf', '.rw2', '.pef', '.srw', '.3fr', '.iiq', '.x3f'
+])
+const LIMITE_ITENS_ANALISE = 6000
+/** Pastas de material exportado: os vídeos delas têm a data da edição, não da gravação. */
+const PASTA_EXPORTADA = /(finalizad|export|render|entreg|master)/
+const VIDEOS_PARA_DATA = 6
+
+export type AnalisePasta = { temVideo: boolean; temFoto: boolean; dataGravacao: string | null }
+
+export async function analisarPasta(caminhoVolume: string, relativo: string): Promise<AnalisePasta> {
+  const raiz = dentroDoVolume(caminhoVolume, relativo)
+  let temVideo = false
+  let temFoto = false
+  const videos: string[] = []
+  let itens = 0
+  const fila = [{ pasta: raiz, exportada: false }]
+  while (fila.length && itens < LIMITE_ITENS_ANALISE) {
+    const { pasta, exportada } = fila.shift()!
+    let lista
+    try {
+      lista = await fsp.readdir(pasta, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    lista.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+    for (const item of lista) {
+      if (++itens > LIMITE_ITENS_ANALISE) break
+      if (item.name.startsWith('.')) continue
+      const caminho = join(pasta, item.name)
+      if (item.isDirectory()) {
+        if (!PACOTES.test(item.name))
+          fila.push({ pasta: caminho, exportada: exportada || PASTA_EXPORTADA.test(normalizar(item.name)) })
+        continue
+      }
+      if (!item.isFile()) continue
+      const ext = extname(item.name).toLowerCase()
+      if (EXT_VIDEO.has(ext)) {
+        temVideo = true
+        if (!exportada && videos.length < VIDEOS_PARA_DATA) videos.push(caminho)
+      } else if (EXT_FOTO_RAW.has(ext)) temFoto = true
+    }
+    if (temFoto && videos.length >= VIDEOS_PARA_DATA) break // já sabemos o suficiente
+  }
+
+  // Data: a mais antiga entre os vídeos lidos (data gravada pela câmera; senão, a data do arquivo).
+  let menor: Date | null = null
+  for (const v of videos) {
+    const d = (await dataDoVideo(v)) ?? (await dataDoArquivo(v))
+    if (d && (!menor || d < menor)) menor = d
+  }
+  return { temVideo, temFoto, dataGravacao: menor ? dataIsoLocal(menor) : null }
+}
+
+function dataIsoLocal(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+const dataValida = (d: Date) => d.getFullYear() >= 2000 && d.getTime() <= Date.now() + 86_400_000
+
+async function dataDoArquivo(caminho: string): Promise<Date | null> {
+  try {
+    const st = await fsp.stat(caminho)
+    const d = st.birthtime.getTime() > 0 && st.birthtime < st.mtime ? st.birthtime : st.mtime
+    return dataValida(d) ? d : null
+  } catch {
+    return null
+  }
+}
+
+/** Lê a data de criação gravada dentro de um MP4/MOV (caixa "mvhd"), sem programa externo. */
+async function dataDoVideo(caminho: string): Promise<Date | null> {
+  const ext = extname(caminho).toLowerCase()
+  if (ext !== '.mp4' && ext !== '.mov' && ext !== '.insv') return null
+  let arq: Awaited<ReturnType<typeof fsp.open>> | null = null
+  try {
+    arq = await fsp.open(caminho, 'r')
+    const tamanhoArquivo = (await arq.stat()).size
+    const ler = async (pos: number, n: number) => {
+      const b = Buffer.alloc(n)
+      const { bytesRead } = await arq!.read(b, 0, n, pos)
+      return b.subarray(0, bytesRead)
+    }
+    // Percorre as caixas de um nível procurando uma pelo nome.
+    const procurar = async (inicio: number, fim: number, nome: string): Promise<{ dados: number; fim: number } | null> => {
+      let pos = inicio
+      for (let passos = 0; pos + 8 <= fim && passos < 500; passos++) {
+        const cab = await ler(pos, 16)
+        if (cab.length < 8) return null
+        let tam = cab.readUInt32BE(0)
+        const tipo = cab.toString('latin1', 4, 8)
+        let cabecalho = 8
+        if (tam === 1) {
+          if (cab.length < 16) return null
+          tam = Number(cab.readBigUInt64BE(8))
+          cabecalho = 16
+        } else if (tam === 0) tam = fim - pos
+        if (tam < cabecalho) return null
+        if (tipo === nome) return { dados: pos + cabecalho, fim: pos + tam }
+        pos += tam
+      }
+      return null
+    }
+    const moov = await procurar(0, tamanhoArquivo, 'moov')
+    if (!moov) return null
+    const mvhd = await procurar(moov.dados, moov.fim, 'mvhd')
+    if (!mvhd) return null
+    const b = await ler(mvhd.dados, 12)
+    if (b.length < 8) return null
+    const versao = b[0]
+    const segundos = versao === 1 ? (b.length >= 12 ? Number(b.readBigUInt64BE(4)) : 0) : b.readUInt32BE(4)
+    if (!segundos) return null
+    const d = new Date((segundos - 2_082_844_800) * 1000) // segundos desde 1904 → desde 1970
+    return dataValida(d) ? d : null
+  } catch {
+    return null
+  } finally {
+    await arq?.close()
+  }
+}
+
+// ---------------------------------------------------------------------
 // Observa /Volumes e avisa a interface quando um disco entra ou sai
 // ---------------------------------------------------------------------
 let observador: FSWatcher | null = null
@@ -301,6 +498,8 @@ export function iniciarDiscos(): void {
     (_e, caminho: string, relativo: string, ident: IdentificacaoPasta, substituir: boolean) =>
       vincularPasta(caminho, relativo, ident, substituir)
   )
+  ipcMain.handle('discos:escolher-pasta', (_e, caminho: string | null) => escolherPastaNoFinder(caminho))
+  ipcMain.handle('discos:analisar', (_e, caminho: string, relativo: string) => analisarPasta(caminho, relativo))
   ipcMain.handle('discos:mostrar', (_e, caminho: string, relativo: string) => {
     shell.showItemInFolder(dentroDoVolume(caminho, relativo))
   })

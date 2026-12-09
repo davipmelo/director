@@ -4,12 +4,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { STATUS_PROJETO, dataLocal, type StatusProjeto } from '@director/core'
-import { useEquipe } from './dados'
+import { escrever, useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import { useProjetos, type ProjetoLista } from './Projetos'
-import { BotaoFiltros, FILTROS_VAZIOS, passaNosFiltros, type Filtros } from './Filtros'
-import { Avatar, BARRA_STATUS, PilulaTipo, SeloPrazo, Seletor } from './ui'
+import { BotaoFiltros, passaNosFiltros, type Avisos } from './Filtros'
+import { useNavegacao } from './navegacao'
+import { Avatar, BARRA_STATUS, COR_STATUS, PilulaTipo, SeloPrazo, Seletor } from './ui'
 import { MOLA } from './movimento'
+import { useMenuContexto } from './menuContexto'
+import { useHistorico } from './historico'
+import { useSessao } from './Sessao'
+import { supabase } from './supabase'
+
 
 export type Ordem = 'prazo' | 'nome' | 'cliente' | 'gravacao' | 'recentes'
 const ORDENS: { id: Ordem; nome: string }[] = [
@@ -56,9 +62,10 @@ function useGuardado<T>(chave: string, padrao: T): [T, (v: T) => void] {
  * Estado da lista (busca, filtros, ordem, grupos). Fica no Centro porque ele também precisa
  * saber a ordem dos projetos visíveis (para ↑ ↓ e para abrir o primeiro).
  */
-export function useEstadoLista(projetosDaFonte: ProjetoLista[]) {
+export function useEstadoLista(projetosDaFonte: ProjetoLista[], avisos: Avisos) {
   const [texto, setTexto] = useState('')
-  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS)
+  // Os filtros ficam na navegação: outras páginas abrem "Projetos" já com um filtro ligado.
+  const { filtros, setFiltros } = useNavegacao()
   const [ordem, setOrdem] = useGuardado<Ordem>('director:lista-ordem', 'prazo')
   const [recolhidos, setRecolhidos] = useGuardado<StatusProjeto[]>('director:lista-recolhidos', ['arquivado', 'cancelado'])
 
@@ -67,10 +74,10 @@ export function useEstadoLista(projetosDaFonte: ProjetoLista[]) {
     return ordenar(
       projetosDaFonte
         .filter((p) => !termo || `${p.nome} ${p.cliente?.nome ?? ''}`.toLowerCase().includes(termo))
-        .filter((p) => passaNosFiltros(p, filtros)),
+        .filter((p) => passaNosFiltros(p, filtros, avisos)),
       ordem
     )
-  }, [projetosDaFonte, texto, filtros, ordem])
+  }, [projetosDaFonte, texto, filtros, ordem, avisos])
 
   const grupos = useMemo(
     () =>
@@ -182,7 +189,7 @@ export function ListaProjetos({
   }, [selecionado])
 
   return (
-    <ColunaAjustavel chave="director:lista-largura" padrao={340} min={240} max={640}>
+    <ColunaAjustavel chave="director:lista-largura" padrao={340} min={300} max={640}>
       {(largura) => (
         <>
           <div className="flex shrink-0 flex-col gap-2 border-b border-borda p-2.5">
@@ -218,19 +225,24 @@ export function ListaProjetos({
               </div>
             )}
             {!projetos && <div className="px-4 py-8 text-center text-[12px] text-apagado">Carregando…</div>}
-            {estado.grupos.map((g) => {
+            {estado.grupos.map((g, i) => {
                   const aberto = !estado.recolhidos.includes(g.status)
                   return (
-                    <div key={g.status}>
+                    // Cada status é um bloco: linha separando do anterior e cabeçalho com a cor do status.
+                    <div key={g.status} className={`pb-1.5 ${i > 0 ? 'mt-1.5 border-t border-borda' : ''}`}>
                       <button
                         onClick={() => estado.alternarGrupo(g.status)}
-                        className="sticky top-0 z-[1] flex w-full items-center gap-2 bg-fundo/95 px-3 pt-3 pb-1.5 text-left text-[11px] font-semibold tracking-wide text-apagado uppercase backdrop-blur hover:text-suave"
+                        className="group/grupo sticky top-0 z-[1] flex w-full items-center gap-2 bg-fundo/95 px-3 pt-2.5 pb-2 text-left backdrop-blur"
                       >
-                        <span className={`h-2 w-2 rounded-full ${BARRA_STATUS[g.status]}`} />
-                        {g.nome}
-                        <span className="font-normal tabular-nums">{g.itens.length}</span>
+                        <span
+                          className={`flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-semibold no-underline ${COR_STATUS[g.status].replace('line-through', '')}`}
+                        >
+                          <span className={`h-2 w-2 rounded-full ${BARRA_STATUS[g.status]}`} />
+                          {g.nome}
+                        </span>
+                        <span className="text-[12px] text-apagado tabular-nums">{g.itens.length}</span>
                         <span className="flex-1" />
-                        <span className={`transition-transform duration-200 ${aberto ? 'rotate-90' : ''}`}>›</span>
+                        <span className={`text-apagado transition-transform duration-200 group-hover/grupo:text-texto ${aberto ? 'rotate-90' : ''}`}>›</span>
                       </button>
                       <AnimatePresence initial={false}>
                         {aberto && (
@@ -256,10 +268,6 @@ export function ListaProjetos({
   )
 }
 
-// A partir de quanto cada informação cabe na linha.
-const LARGURA_MEDIA = 270
-const LARGURA_GRANDE = 310
-
 function Item({
   p,
   largura,
@@ -273,14 +281,49 @@ function Item({
 }) {
   const { porId } = useEquipe()
   const s = useSincronizacao()
-  const media = largura >= LARGURA_MEDIA
-  const grande = largura >= LARGURA_GRANDE
+  const abrirMenu = useMenuContexto()
+  const h = useHistorico()
+  const { perfil } = useSessao()
+  const n = useNavegacao()
+  const copiaConectada = p.copiasP.map((c) => ({ c, v: s.volumeDoDisco(c.disco_id) })).find((x) => x.v)
+  const menu = (e: React.MouseEvent) =>
+    abrirMenu(e, [
+      { rotulo: 'Abrir', aoClicar: aoClicar },
+      copiaConectada && {
+        rotulo: 'Mostrar pasta no Finder',
+        aoClicar: () => window.director.discos.mostrarNoFinder(copiaConectada.v!.caminho, copiaConectada.c.caminho_relativo)
+      },
+      'separador',
+      {
+        rotulo: 'Mudar status',
+        submenu: STATUS_PROJETO.map((st) => ({
+          rotulo: st.nome,
+          marcado: p.status === st.id,
+          aoClicar: () => p.status !== st.id && h.editar('projetos', p.id, { status: st.id }, `“${p.nome}”: status ${st.nome}`)
+        }))
+      },
+      perfil?.papel === 'admin' && 'separador',
+      perfil?.papel === 'admin' && {
+        rotulo: 'Excluir projeto…',
+        perigo: true,
+        aoClicar: async () => {
+          if (!confirm(`Excluir "${p.nome}" para sempre, com etapas, entregas e mural?\n\nPara só tirar da lista, mude o status para Arquivado ou Cancelado.`)) return
+          const falha = await escrever(supabase.from('projetos').delete().eq('id', p.id))
+          if (falha) alert(falha)
+          else if (sel) n.abrir('')
+        }
+      }
+    ])
+  // A linha mostra sempre tudo: nome, cliente e REC, discos e pessoas.
+  const media = true
+  const grande = true
   const pessoas = [p.gestor_id, p.criativo_id].filter((x, i, a): x is string => !!x && a.indexOf(x) === i)
   const discos = [...new Set(p.copiasP.map((c) => c.disco_id))].map((id) => s.discos.find((d) => d.id === id)).filter((d) => !!d)
   return (
     <button
       data-item={p.id}
       onClick={aoClicar}
+      onContextMenu={menu}
       className={`relative mx-1.5 block w-[calc(100%-12px)] rounded-md py-2 pr-2.5 pl-4 text-left transition-colors ${sel ? '' : 'hover:bg-elevado/50'}`}
     >
       {sel && <motion.span layoutId="lista-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-destaque/15" />}
@@ -314,9 +357,6 @@ function Item({
           ) : (
             <span className="text-apagado">sem disco</span>
           )}
-          <span title={p.backup.dica} className={`min-w-0 truncate ${p.backup.cor}`}>
-            {discos.length > 0 && p.backup.peso < 3 ? p.backup.texto : ''}
-          </span>
           <span className="flex-1" />
           <span className="flex shrink-0 -space-x-1.5">
             {pessoas.map((id) => {

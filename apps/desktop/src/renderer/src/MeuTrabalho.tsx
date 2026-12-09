@@ -196,7 +196,9 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
 
       {semDonoEntregas.length + semDonoEtapas.length > 0 && (
         <Grupo titulo="Sem dono" contador={semDonoEntregas.length + semDonoEtapas.length} chave="sem-dono" aberta={false}>
+          {semDonoEntregas.length > 0 && <Subtitulo nome="Entregas" qtd={semDonoEntregas.length} />}
           {semDonoEntregas.map((e) => linhaEntrega(e, true))}
+          {semDonoEtapas.length > 0 && <Subtitulo nome="Etapas" qtd={semDonoEtapas.length} />}
           {semDonoEtapas.map((e) => linhaEtapa(e, true))}
         </Grupo>
       )}
@@ -227,4 +229,14 @@ function Grupo({
 
 function Linha({ children }: { children: React.ReactNode }) {
   return <div className="flex items-center gap-3 px-4 py-2.5">{children}</div>
+}
+
+/** Divisória dentro de uma seção ("Entregas", "Etapas"). */
+function Subtitulo({ nome, qtd }: { nome: string; qtd: number }) {
+  return (
+    <div className="flex items-center gap-2 bg-elevado/40 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-apagado uppercase">
+      {nome}
+      <span className="font-normal tabular-nums">{qtd}</span>
+    </div>
+  )
 }

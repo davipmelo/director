@@ -185,6 +185,9 @@ app.on('before-quit', () => {
 app.setName('Director')
 
 app.whenReady().then(async () => {
+  // Rodando em desenvolvimento (npm run dev): mostra o ícone do Director no Dock.
+  // No app instalado o ícone vem de build/icon.icns.
+  if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(__dirname, '../../build/icon.png'))
   app.setAboutPanelOptions({ applicationName: 'Director', applicationVersion: app.getVersion() })
   registrarIpc()
   iniciarDiscos()

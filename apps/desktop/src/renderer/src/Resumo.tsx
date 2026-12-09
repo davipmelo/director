@@ -49,12 +49,12 @@ export function Comigo() {
               <h2 className="text-[22px] font-semibold tracking-tight">Olá, {perfil?.nome.split(' ')[0]}</h2>
             </div>
             <div className="flex gap-2">
-              <Numero valor={emAndamento.length} rotulo="em andamento" aoClicar={() => n.irPara({ t: 'todos' })} />
+              <Numero valor={emAndamento.length} rotulo="em andamento" aoClicar={() => n.navegar({ t: 'todos' })} />
               <Numero
                 valor={atrasadas}
                 rotulo={atrasadas === 1 ? 'entrega atrasada' : 'entregas atrasadas'}
                 cor={atrasadas ? 'text-red-300' : undefined}
-                aoClicar={() => n.irPara({ t: 'atencao', chave: 'atrasados' })}
+                aoClicar={() => n.abrirComFiltro({ aviso: 'atrasados' })}
               />
               <Numero valor={prazos.length - atrasadas} rotulo="vencem em 7 dias" cor={prazos.length - atrasadas ? 'text-amber-300' : undefined} />
             </div>
@@ -149,14 +149,14 @@ function Hoje() {
       </Bloco>
 
       <Bloco titulo="Backups">
-        <Linha aoClicar={() => n.irPara({ t: 'atencao', chave: 'semArquivo' })}>
+        <Linha aoClicar={() => n.abrirComFiltro({ aviso: 'semArquivo' })}>
           <Situacao qtd={a.semArquivo.length} texto="entregues sem cópia completa num HD" />
         </Linha>
-        <Linha aoClicar={() => n.irPara({ t: 'atencao', chave: 'semCopia' })}>
+        <Linha aoClicar={() => n.abrirComFiltro({ aviso: 'semCopia' })}>
           <Situacao qtd={a.semCopia.length} texto="em pós ou entregues sem pasta vinculada" />
         </Linha>
         {a.divergentes.length > 0 && (
-          <Linha aoClicar={() => n.irPara({ t: 'atencao', chave: 'divergentes' })}>
+          <Linha aoClicar={() => n.abrirComFiltro({ aviso: 'divergentes' })}>
             <Situacao qtd={a.divergentes.length} texto="com cópias que não batem" />
           </Linha>
         )}
