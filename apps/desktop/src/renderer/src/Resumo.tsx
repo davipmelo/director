@@ -1,4 +1,4 @@
-// Tela "Comigo": saudação e números do dia, o seu trabalho (Meu trabalho) e,
+// Tela "Início": saudação e números do dia, o seu trabalho (Meu trabalho) e,
 // ao lado, prazos, comentários recentes e a situação dos backups.
 import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
@@ -49,7 +49,7 @@ export function Comigo() {
               <h2 className="text-[22px] font-semibold tracking-tight">Olá, {perfil?.nome.split(' ')[0]}</h2>
             </div>
             <div className="flex gap-2">
-              <Numero valor={emAndamento.length} rotulo="em andamento" aoClicar={() => n.irPara({ t: 'andamento' })} />
+              <Numero valor={emAndamento.length} rotulo="em andamento" aoClicar={() => n.irPara({ t: 'todos' })} />
               <Numero
                 valor={atrasadas}
                 rotulo={atrasadas === 1 ? 'entrega atrasada' : 'entregas atrasadas'}
@@ -82,7 +82,7 @@ function prazosProximos(lista: NonNullable<ReturnType<typeof useProjetos>['proje
     .sort((x, y) => (x.entrega.prazo ?? '').localeCompare(y.entrega.prazo ?? ''))
 }
 
-/** Coluna da direita da tela Comigo: prazos, comentários recentes e backups. */
+/** Coluna da direita da tela Início: prazos, comentários recentes e backups. */
 function Hoje() {
   const { porId } = useEquipe()
   const n = useNavegacao()

@@ -17,6 +17,7 @@ export const STATUS_ETAPA = [
 ] as const
 
 export const STATUS_ENTREGA = [
+  { id: 'a_fazer', nome: 'A fazer' },
   { id: 'em_edicao', nome: 'Em edição' },
   { id: 'revisao_interna', nome: 'Revisão interna' },
   { id: 'com_cliente', nome: 'Com o cliente' },

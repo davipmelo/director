@@ -80,10 +80,7 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
   const linhaEntrega = (e: EntregaComProjeto, semDono: boolean) => (
     <Linha key={e.id}>
       <div className="min-w-0 flex-1">
-        <div className="truncate">
-          {e.nome}
-          {e.formato && <span className="text-apagado"> · {e.formato}</span>}
-        </div>
+        <div className="truncate">{e.nome}</div>
         {linhaProjeto(e)}
       </div>
       <span className="w-32 shrink-0 text-right">
@@ -187,22 +184,18 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
       )}
 
       {minhasEntregas.length > 0 && (
-        <Grupo titulo="Minhas entregas" contador={minhasEntregas.length}>
+        <Grupo titulo="Minhas entregas" contador={minhasEntregas.length} chave="minhas-entregas" aberta>
           {minhasEntregas.map((e) => linhaEntrega(e, false))}
         </Grupo>
       )}
       {minhasEtapas.length > 0 && (
-        <Grupo titulo="Minhas etapas" contador={minhasEtapas.length}>
+        <Grupo titulo="Minhas etapas" contador={minhasEtapas.length} chave="minhas-etapas" aberta>
           {minhasEtapas.map((e) => linhaEtapa(e, false))}
         </Grupo>
       )}
 
       {semDonoEntregas.length + semDonoEtapas.length > 0 && (
-        <Grupo
-          titulo="Sem dono"
-          contador={semDonoEntregas.length + semDonoEtapas.length}
-          dica="Ninguém pegou ainda. Clique em “Eu faço” no que for seu."
-        >
+        <Grupo titulo="Sem dono" contador={semDonoEntregas.length + semDonoEtapas.length} chave="sem-dono" aberta={false}>
           {semDonoEntregas.map((e) => linhaEntrega(e, true))}
           {semDonoEtapas.map((e) => linhaEtapa(e, true))}
         </Grupo>
@@ -211,19 +204,22 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
   )
 }
 
+/** Seção da tela Início que abre e fecha clicando no título. */
 function Grupo({
   titulo,
   contador,
-  dica,
+  chave,
+  aberta,
   children
 }: {
   titulo: string
   contador: number
-  dica?: string
-    children: React.ReactNode
+  chave: string
+  aberta: boolean
+  children: React.ReactNode
 }) {
   return (
-    <Secao titulo={titulo} detalhe={contador} dica={dica} className="mb-8">
+    <Secao titulo={titulo} detalhe={contador} className="mb-8" retratil={{ chave, aberta }}>
       {children}
     </Secao>
   )

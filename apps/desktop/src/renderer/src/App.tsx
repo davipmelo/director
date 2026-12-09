@@ -39,11 +39,11 @@ export function App() {
 function Principal() {
   const n = useNavegacao()
   const atualizacao = useAtualizacao()
-  // Atalhos: ⌘1 Comigo, ⌘2–4 listas, ⌘5 abre os discos, ⌘, abre as preferências.
+  // Atalhos: ⌘1 Início, ⌘2 Todos, ⌘3 Discos, ⌘, abre as preferências.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
-      const fontes = [{ t: 'comigo' }, { t: 'todos' }, { t: 'andamento' }, { t: 'entregues' }, { t: 'discos' }] as const
+      const fontes = [{ t: 'comigo' }, { t: 'todos' }, { t: 'discos' }] as const
       const i = Number(e.key) - 1
       if (i >= 0 && i < fontes.length) {
         e.preventDefault()

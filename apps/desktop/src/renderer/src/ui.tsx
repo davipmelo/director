@@ -159,7 +159,8 @@ export function Secao({
   dica,
   acoes,
   children,
-  className = 'mb-6'
+  className = 'mb-6',
+  retratil
 }: {
   titulo: ReactNode
   detalhe?: ReactNode
@@ -167,17 +168,73 @@ export function Secao({
   acoes?: ReactNode
   children: ReactNode
   className?: string
+  /** Seção que abre e fecha clicando no título. A escolha fica guardada neste computador (pela chave). */
+  retratil?: { chave: string; aberta: boolean }
 }) {
+  const [aberta, setAberta] = useState(() => {
+    if (!retratil) return true
+    try {
+      const v = localStorage.getItem(`director:secao:${retratil.chave}`)
+      return v === null ? retratil.aberta : v === '1'
+    } catch {
+      return retratil.aberta
+    }
+  })
+  const alternar = () => {
+    const nova = !aberta
+    setAberta(nova)
+    try {
+      localStorage.setItem(`director:secao:${retratil!.chave}`, nova ? '1' : '0')
+    } catch {
+      /* sem problema: só não lembra */
+    }
+  }
   return (
     <section className={`overflow-hidden rounded-lg border border-borda bg-painel ${className}`}>
-      <div className="flex min-h-11 items-center gap-2 border-b border-borda bg-elevado/40 px-4 py-2">
-        <h2 className="shrink-0 font-semibold">{titulo}</h2>
-        {detalhe !== undefined && <span className="text-apagado">{detalhe}</span>}
+      <div className={`flex min-h-11 items-center gap-2 bg-elevado/40 px-4 py-2 ${aberta ? 'border-b border-borda' : ''}`}>
+        {retratil ? (
+          <button onClick={alternar} aria-expanded={aberta} className="-my-1 -ml-1.5 flex min-w-0 items-center gap-2 rounded-md py-1 pr-2 pl-1.5 hover:bg-elevado">
+            <motion.svg
+              animate={{ rotate: aberta ? 90 : 0 }}
+              transition={MOLA.rapida}
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              className="shrink-0 text-apagado"
+            >
+              <path d="M3.5 1.5 7 5l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </motion.svg>
+            <h2 className="shrink-0 font-semibold">{titulo}</h2>
+            {detalhe !== undefined && <span className="text-apagado tabular-nums">{detalhe}</span>}
+          </button>
+        ) : (
+          <>
+            <h2 className="shrink-0 font-semibold">{titulo}</h2>
+            {detalhe !== undefined && <span className="text-apagado">{detalhe}</span>}
+          </>
+        )}
         {dica && <span className="ml-1 truncate text-[12px] text-apagado">{dica}</span>}
         <div className="flex-1" />
         {acoes}
       </div>
-      <div className="divide-y divide-borda/70">{children}</div>
+      {!retratil ? (
+        <div className="divide-y divide-borda/70">{children}</div>
+      ) : (
+      <AnimatePresence initial={false}>
+        {aberta && (
+          <motion.div
+            key="conteudo"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={MOLA.suave}
+            className="overflow-hidden"
+          >
+            <div className="divide-y divide-borda/70">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      )}
     </section>
   )
 }
