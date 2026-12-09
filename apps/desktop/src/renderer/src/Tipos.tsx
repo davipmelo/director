@@ -1,23 +1,24 @@
 // Tipos de trabalho (Vídeo, Foto, Live…): escolher num projeto e editar a lista em Ajustes.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useEquipe } from './dados'
 import { useHistorico } from './historico'
 import { useSessao } from './Sessao'
 import { supabase } from './supabase'
-import { Botao, Mensagem } from './ui'
+import { Botao, Mensagem, MenuFlutuante } from './ui'
 import { classeInput } from './Projetos'
 
-/** Botões liga/desliga para cada tipo, com "+ novo tipo" para criar na hora. */
+/** Menu de várias escolhas com os tipos (marque quantos quiser), com "+ Novo tipo" no fim. */
 export function EscolherTipos({ valor, aoMudar }: { valor: string[]; aoMudar: (tipos: string[]) => void }) {
-  const { tipos, recarregarTipos } = useEquipe()
+  const { tipos, tipoPorId, recarregarTipos } = useEquipe()
   const h = useHistorico()
-  const [criando, setCriando] = useState(false)
+  const botao = useRef<HTMLButtonElement>(null)
+  const [aberto, setAberto] = useState(false)
   const [nome, setNome] = useState('')
   const [erro, setErro] = useState<string | null>(null)
 
   async function criar() {
     const n = nome.trim()
-    if (!n) return setCriando(false)
+    if (!n) return
     const existente = tipos.find((t) => t.nome.toLowerCase() === n.toLowerCase())
     if (existente) {
       if (!valor.includes(existente.id)) aoMudar([...valor, existente.id])
@@ -32,54 +33,69 @@ export function EscolherTipos({ valor, aoMudar }: { valor: string[]; aoMudar: (t
       if (novoId) aoMudar([...valor, novoId])
     }
     setNome('')
-    setCriando(false)
   }
 
+  const nomes = valor.map((id) => tipoPorId.get(id)?.nome).filter(Boolean)
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {tipos.map((t) => {
-        const marcado = valor.includes(t.id)
-        return (
-          <button
-            type="button"
-            key={t.id}
-            onClick={() => aoMudar(marcado ? valor.filter((x) => x !== t.id) : [...valor, t.id])}
-            className={`rounded-md border px-2.5 py-0.5 ${
-              marcado ? 'border-destaque/60 bg-destaque/15 text-texto' : 'border-borda text-apagado hover:text-texto'
-            }`}
-          >
-            {t.nome}
-          </button>
-        )
-      })}
-      {criando ? (
-        <input
-          autoFocus
-          value={nome}
-          onChange={(e) => setNome(e.target.value)}
-          onBlur={criar}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              criar()
-            }
-            if (e.key === 'Escape') setCriando(false)
-          }}
-          placeholder="Nome do tipo"
-          spellCheck={false}
-          className="w-32 rounded-md border border-destaque/60 bg-fundo px-2 py-0.5 outline-none select-text"
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setCriando(true)}
-          className="rounded-md border border-dashed border-borda px-2.5 py-0.5 text-apagado hover:text-texto"
-        >
-          + novo tipo
-        </button>
-      )}
-      {erro && <span className="text-[12px] text-red-300">{erro}</span>}
-    </div>
+    <>
+      <button
+        type="button"
+        ref={botao}
+        onClick={() => setAberto(!aberto)}
+        className={`flex max-w-full min-w-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left transition-colors ${
+          aberto ? 'border-apagado' : 'border-borda hover:border-apagado'
+        } bg-painel`}
+      >
+        <span className={`min-w-0 flex-1 truncate ${nomes.length ? '' : 'text-apagado'}`}>{nomes.length ? nomes.join(', ') : 'escolher…'}</span>
+        <svg width="10" height="10" viewBox="0 0 10 10" className={`shrink-0 opacity-50 transition-transform duration-200 ${aberto ? 'rotate-180' : ''}`}>
+          <path d="M2.5 3.75 5 6.25l2.5-2.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {erro && <span className="ml-2 text-[12px] text-red-300">{erro}</span>}
+      <MenuFlutuante ancora={botao} aberto={aberto} aoFechar={() => setAberto(false)} largura={220}>
+        {() => (
+          <div className="p-1">
+            <div className="max-h-64 overflow-y-auto">
+              {tipos.map((t) => {
+                const marcado = valor.includes(t.id)
+                return (
+                  <button
+                    type="button"
+                    key={t.id}
+                    onClick={() => aoMudar(marcado ? valor.filter((x) => x !== t.id) : [...valor, t.id])}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-suave hover:bg-destaque/20 hover:text-texto"
+                  >
+                    <span
+                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[9px] leading-none ${
+                        marcado ? 'border-destaque bg-destaque text-white' : 'border-apagado'
+                      }`}
+                    >
+                      {marcado && '✓'}
+                    </span>
+                    <span className={`min-w-0 flex-1 truncate ${marcado ? 'text-texto' : ''}`}>{t.nome}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="mt-1 border-t border-borda pt-1">
+              <input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    criar()
+                  }
+                }}
+                placeholder="+ Novo tipo (Enter cria)"
+                spellCheck={false}
+                className="w-full rounded-md bg-transparent px-2 py-1.5 text-[13px] outline-none select-text placeholder:text-apagado focus:bg-fundo"
+              />
+            </div>
+          </div>
+        )}
+      </MenuFlutuante>
+    </>
   )
 }
 

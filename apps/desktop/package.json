@@ -1,7 +1,7 @@
 {
   "name": "director",
   "productName": "Director",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gestão de projetos e backups da produtora",
   "private": true,
   "main": "./out/main/index.js",
@@ -26,6 +26,7 @@
     "electron": "45.6.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "motion": "^15.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",

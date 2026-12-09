@@ -36,7 +36,7 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
         .neq('status', 'feito')
         .in('projeto.status', STATUS_ATIVOS)
         .eq('projeto.acervo', false)
-        .or(`responsavel_id.eq.${eu},and(responsavel_id.is.null,automatica.is.null)`)
+        .or(`responsavel_id.eq.${eu},responsavel_id.is.null`)
         .order('ordem'),
     [eu],
     ['etapas', 'projetos']
@@ -121,7 +121,7 @@ export function MeuTrabalho({ aoAbrirProjeto }: { aoAbrirProjeto: (id: string) =
   )
 
   return (
-    <div className="mx-auto w-full max-w-3xl p-8">
+    <div className="w-full">
       {erro && <div className="mb-4"><Mensagem tipo="erro">{erro}</Mensagem></div>}
 
       {(atrasadas > 0 || daSemana > 0) && (

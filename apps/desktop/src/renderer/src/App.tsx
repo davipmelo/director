@@ -1,5 +1,5 @@
-// Janela principal: barra da esquerda (navegar), meio (projetos) e painel da direita (detalhes).
-import { useEffect, useState } from 'react'
+// Janela principal: barra da esquerda (navegar) e o meio, que ocupa todo o resto.
+import { useEffect } from 'react'
 import { FaixaAtualizacao, useAtualizacao } from './Atualizacao'
 import { useSessao } from './Sessao'
 import { ContaDesativada, Login } from './Login'
@@ -10,7 +10,7 @@ import { ProvedorNavegacao, useNavegacao } from './navegacao'
 import { ProvedorProjetos } from './Projetos'
 import { Lateral } from './Lateral'
 import { Centro } from './Centro'
-import { Painel } from './Painel'
+import { ProvedorMovimento } from './movimento'
 import { Preferencias } from './Ajustes'
 import { FaixaPastasNovas } from './Discos'
 
@@ -20,6 +20,7 @@ export function App() {
   if (!sessao) return <Login />
   if (!perfil || !perfil.ativo) return <ContaDesativada />
   return (
+    <ProvedorMovimento>
     <ProvedorEquipe>
       <ProvedorHistorico>
         <ProvedorSincronizacao>
@@ -31,23 +32,18 @@ export function App() {
         </ProvedorSincronizacao>
       </ProvedorHistorico>
     </ProvedorEquipe>
+    </ProvedorMovimento>
   )
 }
 
 function Principal() {
   const n = useNavegacao()
   const atualizacao = useAtualizacao()
-  const [versao, setVersao] = useState('')
-
-  useEffect(() => {
-    window.director.versao().then(setVersao)
-  }, [])
-
-  // Atalhos: ⌘1–4 trocam a lista, ⌘, abre as preferências, ⌘I mostra/esconde o painel da direita.
+  // Atalhos: ⌘1 Comigo, ⌘2–4 listas, ⌘5 abre os discos, ⌘, abre as preferências.
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
-      const fontes = [{ t: 'todos' }, { t: 'andamento' }, { t: 'comigo' }, { t: 'entregues' }] as const
+      const fontes = [{ t: 'comigo' }, { t: 'todos' }, { t: 'andamento' }, { t: 'entregues' }, { t: 'discos' }] as const
       const i = Number(e.key) - 1
       if (i >= 0 && i < fontes.length) {
         e.preventDefault()
@@ -55,9 +51,6 @@ function Principal() {
       } else if (e.key === ',') {
         e.preventDefault()
         n.setPrefsAbertas(true)
-      } else if (e.key.toLowerCase() === 'i') {
-        e.preventDefault()
-        n.setPainelAberto(!n.painelAberto)
       }
     }
     window.addEventListener('keydown', aoTeclar)
@@ -66,7 +59,7 @@ function Principal() {
 
   return (
     <div className="flex h-full">
-      <Lateral atualizacao={atualizacao} versao={versao} />
+      <Lateral />
       <main className="flex min-w-0 flex-1 flex-col">
         <Centro
           faixas={
@@ -77,8 +70,7 @@ function Principal() {
           }
         />
       </main>
-      <Painel />
-      {n.prefsAbertas && <Preferencias aoFechar={() => n.setPrefsAbertas(false)} />}
+      {n.prefsAbertas && <Preferencias aoFechar={() => n.setPrefsAbertas(false)} atualizacao={atualizacao} />}
     </div>
   )
 }

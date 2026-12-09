@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   STATUS_ENTREGA,
   STATUS_ETAPA,
@@ -98,7 +98,7 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
       <div className="h-full overflow-y-auto @3xl:flex @3xl:overflow-hidden">
         {/* Coluna principal */}
         <div className="min-w-0 @3xl:flex-1 @3xl:overflow-y-auto">
-          <div className="mx-auto max-w-[760px] px-8 pt-6 pb-10">
+          <div className="mx-auto max-w-[900px] px-7 pt-6 pb-10">
             <div className="mb-1 text-[12px] text-apagado">{p.cliente?.nome}</div>
             <TextoEditavel
               valor={p.nome}
@@ -121,18 +121,34 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
               </div>
             )}
 
-            <Cabecalho p={p} pasta={pasta} salvar={salvarProjeto} />
+            {/* Dados do projeto e, ao lado (quando cabe), onde ele está. */}
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-5">
+              <div className="min-w-[340px] flex-[2_1_380px]">
+                <Cabecalho p={p} pasta={pasta} salvar={salvarProjeto} />
+              </div>
+              <div className="min-w-[260px] flex-[1_1_280px]">
+                <Copias projeto={{ id, nome: p.nome, status: p.status }} />
+              </div>
+            </div>
             <Etapas projetoId={id} etapas={etapas} salvar={(e, c) => salvar('etapas', e, c)} aoErro={aposEscrever} />
             <Entregas projetoId={id} entregas={entregas} salvar={(e, c) => salvar('entregas', e, c)} aoErro={aposEscrever} />
-            <Copias projeto={{ id, nome: p.nome, status: p.status }} />
+            <Escopo valor={p.escopo} aoSalvar={(escopo) => salvarProjeto({ escopo })} />
             <div className="mt-5">
               <Referencias projetoId={id} referencias={p.referencias} aoErro={aposEscrever} />
             </div>
             {perfil?.papel === 'admin' && (
-              <div className="mt-10 border-t border-borda pt-3 text-[12px] text-apagado">
-                Admin:{' '}
+              <div className="mt-10 flex items-center gap-4 rounded-lg border border-red-500/25 bg-red-500/[0.04] px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 font-medium">
+                    Excluir projeto
+                    <span className="rounded bg-elevado px-1.5 text-[10px] font-normal text-apagado uppercase">admin</span>
+                  </div>
+                  <div className="mt-0.5 text-[12px] text-apagado">
+                    Apaga para sempre, com etapas, entregas e mural. Para só tirar da lista, mude o status para Arquivado ou Cancelado.
+                  </div>
+                </div>
                 <button
-                  className="text-red-300 hover:underline"
+                  className="shrink-0 rounded-md border border-red-500/40 px-3 py-1.5 text-[13px] text-red-300 transition-colors hover:bg-red-500/15"
                   onClick={async () => {
                     if (!confirm(`Excluir "${p.nome}" para sempre, com etapas, entregas e mural?\n\nPara só tirar da lista, mude o status para Arquivado ou Cancelado.`)) return
                     const falha = await escrever(supabase.from('projetos').delete().eq('id', id))
@@ -140,7 +156,7 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
                     else aoFechar()
                   }}
                 >
-                  excluir projeto
+                  Excluir…
                 </button>
               </div>
             )}
@@ -148,7 +164,7 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
         </div>
 
         {/* Mural ao lado */}
-        <div className="border-t border-borda bg-lateral @3xl:w-[360px] @3xl:shrink-0 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l">
+        <div className="border-t border-borda bg-lateral @3xl:w-[340px] @3xl:shrink-0 @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l">
           <div className="px-5 pt-5 pb-1 text-[11px] font-semibold tracking-wide text-apagado uppercase">
             Mural {qtdComentarios ? <span className="font-normal">{qtdComentarios}</span> : null}
           </div>
@@ -171,8 +187,6 @@ function Cabecalho({
   pasta: string | null
   salvar: (c: Partial<TProjeto>) => void
 }) {
-  const { pessoas } = useEquipe()
-  const opcoesPessoas = pessoas.filter((x) => x.ativo).map((x) => ({ id: x.id, nome: x.nome }))
   const [copiado, setCopiado] = useState(false)
 
   return (
@@ -181,28 +195,13 @@ function Cabecalho({
         <EscolherTipos valor={p.tipos} aoMudar={(tipos) => salvar({ tipos })} />
       </Campo>
       <Campo nome="Gravação">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <input
-            type="date"
-            value={p.gravacao_inicio ?? ''}
-            onChange={(e) => salvar({ gravacao_inicio: e.target.value || null })}
-            className="rounded-md border border-borda bg-fundo px-2 py-0.5 outline-none"
-          />
-          <span className="text-apagado">até</span>
-          <input
-            type="date"
-            value={p.gravacao_fim ?? ''}
-            min={p.gravacao_inicio ?? undefined}
-            onChange={(e) => salvar({ gravacao_fim: e.target.value || null })}
-            className="rounded-md border border-borda bg-fundo px-2 py-0.5 outline-none"
-          />
+        <Gravacao p={p} salvar={salvar} />
+      </Campo>
+      <Campo nome="Pessoas">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+          <EscolherPessoa papel="Gestor" id={p.gestor_id} aoMudar={(v) => salvar({ gestor_id: v })} />
+          <EscolherPessoa papel="Criativo" id={p.criativo_id} aoMudar={(v) => salvar({ criativo_id: v })} />
         </div>
-      </Campo>
-      <Campo nome="Gestor">
-        <Seletor valor={p.gestor_id} opcoes={opcoesPessoas} aoMudar={(v) => salvar({ gestor_id: v })} vazio="—" className="w-full" />
-      </Campo>
-      <Campo nome="Resp. criativo">
-        <Seletor valor={p.criativo_id} opcoes={opcoesPessoas} aoMudar={(v) => salvar({ criativo_id: v })} vazio="—" className="w-full" />
       </Campo>
       <Campo nome="Pasta">
         {pasta ? (
@@ -226,6 +225,100 @@ function Cabecalho({
         )}
       </Campo>
     </div>
+  )
+}
+
+/** Datas de gravação: um dia só mostra uma data; "+ mais dias" abre o "até". */
+function Gravacao({ p, salvar }: { p: ProjetoCompleto; salvar: (c: Partial<TProjeto>) => void }) {
+  const variosDias = !!p.gravacao_fim && p.gravacao_fim !== p.gravacao_inicio
+  const [abrindo, setAbrindo] = useState(false)
+  const data = 'rounded-md border border-borda bg-fundo px-2 py-0.5 outline-none'
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <input
+        type="date"
+        value={p.gravacao_inicio ?? ''}
+        onChange={(e) => {
+          const inicio = e.target.value || null
+          // Se o fim ficou antes do novo início, vira um dia só.
+          salvar(p.gravacao_fim && inicio && p.gravacao_fim < inicio ? { gravacao_inicio: inicio, gravacao_fim: null } : { gravacao_inicio: inicio })
+        }}
+        className={data}
+      />
+      {variosDias || abrindo ? (
+        <>
+          <span className="text-apagado">até</span>
+          <input
+            type="date"
+            autoFocus={abrindo && !variosDias}
+            value={variosDias ? (p.gravacao_fim ?? '') : ''}
+            min={p.gravacao_inicio ?? undefined}
+            onChange={(e) => {
+              setAbrindo(false)
+              salvar({ gravacao_fim: e.target.value || null })
+            }}
+            className={data}
+          />
+          <button
+            onClick={() => {
+              setAbrindo(false)
+              if (p.gravacao_fim) salvar({ gravacao_fim: null })
+            }}
+            title="Um dia só"
+            className="rounded px-1 text-apagado hover:bg-elevado hover:text-texto"
+          >
+            ✕
+          </button>
+        </>
+      ) : (
+        p.gravacao_inicio && (
+          <button onClick={() => setAbrindo(true)} className="rounded-md px-1.5 py-0.5 text-[12px] text-apagado hover:bg-elevado hover:text-suave">
+            + mais dias
+          </button>
+        )
+      )}
+    </div>
+  )
+}
+
+/** Escopo: o que o cliente passou, colado pelo comercial. Salva ao sair do campo. */
+function Escopo({ valor, aoSalvar }: { valor: string | undefined; aoSalvar: (v: string) => void }) {
+  const [texto, setTexto] = useState(valor ?? '')
+  const [focado, setFocado] = useState(false)
+  useEffect(() => {
+    if (!focado) setTexto(valor ?? '')
+  }, [valor, focado])
+  const semColuna = valor === undefined
+  // A caixa tem a altura exata do texto (no mínimo uma linha).
+  const caixa = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = caixa.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [texto])
+  return (
+    <Secao className="mt-5" titulo="Escopo">
+      {semColuna ? (
+        <div className="px-4 py-3 text-[12px] text-apagado">
+          Para usar este campo, rode a migração 0006 no Supabase (arquivo supabase/migrations/0006_escopo_e_etapas_manuais.sql).
+        </div>
+      ) : (
+        <textarea
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onFocus={() => setFocado(true)}
+          onBlur={() => {
+            setFocado(false)
+            if (texto !== (valor ?? '')) aoSalvar(texto)
+          }}
+          ref={caixa}
+          placeholder="Cole aqui o que o cliente passou…"
+          rows={1}
+          className="block w-full resize-none overflow-hidden bg-transparent px-4 py-2.5 leading-relaxed outline-none select-text placeholder:text-apagado"
+        />
+      )}
+    </Secao>
   )
 }
 
@@ -279,19 +372,12 @@ function Etapas({
           <div className={`min-w-0 flex-1 ${e.status === 'feito' ? 'text-apagado line-through' : ''}`}>
             <TextoEditavel valor={e.nome} aoSalvar={(nome) => nome.trim() && salvar(e, { nome: nome.trim() })} />
           </div>
-          {e.automatica && (
-            <span
-              className="text-[11px] text-apagado"
-              title="O Director marca esta etapa sozinho quando encontra a cópia certa num disco."
-            >
-              automática
-            </span>
-          )}
           <Seletor<StatusEtapa>
             valor={e.status}
             opcoes={STATUS_ETAPA.map((s) => ({ id: s.id, nome: s.nome }))}
             aoMudar={(v) => v && salvar(e, { status: v })}
-            className={`text-[12px] ${classeStatus(e.status)}`}
+            alinhar="direita"
+            className={`w-[96px] shrink-0 py-0.5 text-[12px] ${classeStatus(e.status)}`}
           />
           <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e, { responsavel_id: v })} />
           <Remover aoRemover={async () => aoErro(await h.apagar('etapas', e.id, `etapa “${e.nome}” removida`))} />
@@ -338,85 +424,94 @@ function Entregas({
   aoErro: (e: string | null) => void
 }) {
   const h = useHistorico()
-  const [nome, setNome] = useState('')
-  const [formato, setFormato] = useState('')
-  const [prazo, setPrazo] = useState('')
-
-  async function adicionar(ev: FormEvent) {
-    ev.preventDefault()
-    if (!nome.trim()) return
-    const falha = await h.criar(
-      'entregas',
-      {
-        projeto_id: projetoId,
-        nome: nome.trim(),
-        formato: formato.trim(),
-        prazo: prazo || null,
-        ordem: (entregas.at(-1)?.ordem ?? -1) + 1
-      },
-      `entrega “${nome.trim()}” criada`
-    )
-    aoErro(falha)
-    if (!falha) {
-      setNome('')
-      setFormato('')
-    }
-  }
-
   const aprovadas = entregas.filter((e) => e.status === 'aprovada').length
   return (
-    <Secao className="mt-5" titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length} aprovadas` : undefined}>
-      {entregas.map((e) => (
-        <div key={e.id} className="group px-3 py-2">
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <TextoEditavel
-                valor={e.nome}
-                aoSalvar={(v) => v.trim() && salvar(e, { nome: v.trim() })}
-                className={e.status === 'aprovada' ? 'text-apagado' : ''}
-              />
+    <Secao className="mt-5" titulo="Entregas" detalhe={entregas.length ? `${aprovadas} de ${entregas.length}` : undefined}>
+      {entregas.length === 0 && <div className="px-4 py-3 text-suave">Nenhuma entrega ainda. Escreva abaixo.</div>}
+      {entregas.map((e) => {
+        const aprovada = e.status === 'aprovada'
+        return (
+          <div key={e.id} className="group flex items-center gap-3 px-3 py-2">
+            <button
+              onClick={() => salvar(e, { status: aprovada ? 'em_edicao' : 'aprovada' })}
+              title={aprovada ? 'Desmarcar' : 'Marcar como aprovada'}
+              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                aprovada ? 'border-emerald-400 bg-emerald-400/20 text-emerald-300' : 'border-apagado hover:border-texto'
+              }`}
+            >
+              {aprovada && <span className="text-[10px]">✓</span>}
+            </button>
+            {/* Nome e, ao lado, formato e alterações (só quando existem; "+ formato" aparece ao passar o mouse). */}
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className={`min-w-0 shrink ${aprovada ? 'text-apagado line-through' : ''}`}>
+                <TextoEditavel valor={e.nome} aoSalvar={(v) => v.trim() && salvar(e, { nome: v.trim() })} />
+              </div>
+              <div className={`min-w-0 shrink-[2] text-[12px] text-apagado ${e.formato ? '' : 'opacity-0 group-hover:opacity-100'}`}>
+                <TextoEditavel valor={e.formato} vazio="+ formato" aoSalvar={(v) => salvar(e, { formato: v.trim() })} className="px-1" />
+              </div>
+              {e.rodadas_alteracao > 0 && (
+                <span className="shrink-0 rounded bg-orange-500/15 px-1.5 text-[11px] text-orange-300" title="Rodadas de alteração">
+                  {e.rodadas_alteracao} alt.
+                </span>
+              )}
             </div>
+            <PrazoEntrega iso={e.prazo} apagado={aprovada} aoMudar={(prazo) => salvar(e, { prazo })} />
             <Seletor<StatusEntrega>
               valor={e.status}
               opcoes={STATUS_ENTREGA.map((s) => ({ id: s.id, nome: s.nome }))}
               aoMudar={(v) => v && salvar(e, { status: v })}
-              className={`text-[12px] ${classeStatus(e.status)}`}
+              alinhar="direita"
+              className={`w-[118px] shrink-0 py-0.5 text-[12px] ${classeStatus(e.status)}`}
             />
+            <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e, { responsavel_id: v })} discreto />
             <Remover aoRemover={async () => aoErro(await h.apagar('entregas', e.id, `entrega “${e.nome}” removida`))} />
           </div>
-          <div className="mt-1 flex items-center gap-2 text-[12px] text-apagado">
-            <div className="min-w-0 flex-1">
-              <TextoEditavel valor={e.formato} vazio="+ formato/duração" aoSalvar={(v) => salvar(e, { formato: v.trim() })} />
-            </div>
-            {e.rodadas_alteracao > 0 && (
-              <span className="shrink-0 text-orange-300">
-                {e.rodadas_alteracao} {e.rodadas_alteracao === 1 ? 'alteração' : 'alterações'}
-              </span>
-            )}
-            <input
-              type="date"
-              value={e.prazo ?? ''}
-              onChange={(ev) => salvar(e, { prazo: ev.target.value || null })}
-              title={e.prazo ? textoPrazo(e.prazo) : 'Sem prazo'}
-              className={`shrink-0 rounded-md border border-borda bg-painel px-1.5 py-0.5 text-[12px] outline-none ${
-                e.status !== 'aprovada' ? corPrazo(e.prazo ? diasAte(e.prazo) : null) : 'text-apagado'
-              }`}
-            />
-            <Responsavel id={e.responsavel_id} aoMudar={(v) => salvar(e, { responsavel_id: v })} />
-          </div>
-        </div>
-      ))}
-      <form onSubmit={adicionar} className="flex flex-col gap-2 px-3 py-2.5">
-        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nova entrega (ex.: Vídeo principal)" className={`${campo} w-full`} spellCheck={false} />
-        {nome.trim() && (
-          <div className="flex items-center gap-2">
-            <input value={formato} onChange={(e) => setFormato(e.target.value)} placeholder="Formato (ex.: 15 min)" className={`${campo} min-w-0 flex-1`} spellCheck={false} />
-            <input type="date" value={prazo} onChange={(e) => setPrazo(e.target.value)} className={`${campo} w-36 shrink-0`} />
-            <Botao tipo="submit">Adicionar</Botao>
-          </div>
-        )}
-      </form>
+        )
+      })}
+      <Adicionar
+        placeholder="Nova entrega… (ex.: Vídeo principal)"
+        aoAdicionar={async (nome) =>
+          aoErro(await h.criar('entregas', { projeto_id: projetoId, nome, ordem: (entregas.at(-1)?.ordem ?? -1) + 1 }, `entrega “${nome}” criada`))
+        }
+      />
     </Secao>
+  )
+}
+
+/** Prazo de uma entrega em "dd/mm", com a cor do prazo; clique abre o calendário. Sem prazo, "+ prazo" só ao passar o mouse. */
+function PrazoEntrega({ iso, apagado, aoMudar }: { iso: string | null; apagado: boolean; aoMudar: (v: string | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const abrir = () => {
+    try {
+      ref.current?.showPicker()
+    } catch {
+      ref.current?.focus()
+    }
+  }
+  return (
+    <div className="relative w-[64px] shrink-0 text-right">
+      {iso ? (
+        <button
+          onClick={abrir}
+          title={`${dataLocal(iso).toLocaleDateString('pt-BR')} · ${textoPrazo(iso)}`}
+          className={`rounded-md px-1.5 py-0.5 text-[12px] tabular-nums hover:bg-elevado ${apagado ? 'text-apagado' : corPrazo(diasAte(iso)) || 'text-suave'}`}
+        >
+          {dataLocal(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+        </button>
+      ) : (
+        <button onClick={abrir} className="rounded-md px-1.5 py-0.5 text-[12px] text-apagado opacity-0 group-hover:opacity-100 hover:bg-elevado hover:text-suave">
+          + prazo
+        </button>
+      )}
+      <input
+        ref={ref}
+        type="date"
+        tabIndex={-1}
+        value={iso ?? ''}
+        onChange={(ev) => aoMudar(ev.target.value || null)}
+        className="pointer-events-none absolute right-0 bottom-0 h-0 w-0 opacity-0"
+      />
+    </div>
   )
 }
 
@@ -575,24 +670,82 @@ function quando(iso: string): string {
 // ---------------------------------------------------------------------
 // Peças pequenas
 // ---------------------------------------------------------------------
-/** Mostra a pessoa responsável; se não houver, oferece "Eu faço". */
-export function Responsavel({ id, aoMudar }: { id: string | null; aoMudar: (v: string | null) => void }) {
+/**
+ * Responsável de uma etapa ou entrega, sempre no mesmo lugar (largura fixa):
+ * foto e primeiro nome; clique para trocar. Sem dono, ao passar o mouse na linha
+ * aparece "Eu faço" no lugar de "sem dono", sem empurrar nada.
+ */
+function Responsavel({ id, aoMudar, discreto }: { id: string | null; aoMudar: (v: string | null) => void; discreto?: boolean }) {
   const { perfil } = useSessao()
-  const { pessoas } = useEquipe()
-  const opcoes = pessoas.filter((p) => p.ativo || p.id === id).map((p) => ({ id: p.id, nome: p.nome }))
-  if (!id)
-    return (
-      <div className="flex items-center gap-1">
+  const { porId, pessoas } = useEquipe()
+  const pessoa = id ? porId.get(id) : null
+  return (
+    <div className={`relative w-[112px] shrink-0 ${discreto && !id ? 'opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100' : ''}`}>
+      <Seletor
+        valor={id}
+        opcoes={opcoesDePessoas(pessoas, perfil?.id)}
+        vazio="Sem dono"
+        aoMudar={aoMudar}
+        alinhar="direita"
+        titulo={pessoa ? `${pessoa.nome} (clique para trocar)` : 'Escolher quem faz'}
+        className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[12px] hover:bg-elevado"
+        gatilho={
+          <>
+            {pessoa ? (
+              <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={18} />
+            ) : (
+              <span className="h-[18px] w-[18px] shrink-0 rounded-full border border-dashed border-apagado" />
+            )}
+            <span className={`min-w-0 truncate ${pessoa ? 'text-suave' : 'text-apagado'}`}>{pessoa ? pessoa.nome.split(' ')[0] : 'sem dono'}</span>
+          </>
+        }
+      />
+      {!id && perfil && (
         <button
-          onClick={() => perfil && aoMudar(perfil.id)}
-          className="rounded-md border border-dashed border-apagado px-2 py-0.5 text-[12px] text-suave hover:border-destaque hover:text-texto"
+          onClick={() => aoMudar(perfil.id)}
+          className="absolute inset-y-0 right-0 left-[30px] my-auto flex h-[22px] items-center rounded-md bg-painel px-1.5 text-[12px] text-destaque opacity-0 transition-opacity group-hover:opacity-100 hover:bg-elevado"
         >
           Eu faço
         </button>
-        <Seletor valor={null} opcoes={opcoes} aoMudar={aoMudar} vazio="…" className="w-8 text-[12px]" />
-      </div>
-    )
-  return <Seletor valor={id} opcoes={opcoes} aoMudar={aoMudar} vazio="Sem dono" className="max-w-36 text-[12px]" />
+      )}
+    </div>
+  )
+}
+
+function opcoesDePessoas(pessoas: { id: string; nome: string; foto: string | null; ativo: boolean }[], eu?: string) {
+  return pessoas
+    .filter((x) => x.ativo)
+    .sort((x, y) => (x.id === eu ? -1 : y.id === eu ? 1 : x.nome.localeCompare(y.nome)))
+    .map((x) => ({ id: x.id, nome: x.id === eu ? `${x.nome} (eu)` : x.nome, antes: <Avatar nome={x.nome} foto={x.foto} tamanho={16} /> }))
+}
+
+/** Gestor / criativo do projeto: papel, foto e nome, com o menu do app. */
+function EscolherPessoa({ papel, id, aoMudar }: { papel: string; id: string | null; aoMudar: (v: string | null) => void }) {
+  const { perfil } = useSessao()
+  const { porId, pessoas } = useEquipe()
+  const pessoa = id ? porId.get(id) : null
+  return (
+    <Seletor
+      valor={id}
+      opcoes={opcoesDePessoas(pessoas, perfil?.id)}
+      vazio="Ninguém"
+      aoMudar={aoMudar}
+      className="flex items-center gap-2 rounded-md py-0.5 pr-2 pl-1 text-left hover:bg-elevado"
+      gatilho={
+        <>
+          {pessoa ? (
+            <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={22} />
+          ) : (
+            <span className="h-[22px] w-[22px] shrink-0 rounded-full border border-dashed border-apagado" />
+          )}
+          <span className="leading-tight">
+            <span className="block text-[11px] text-apagado">{papel}</span>
+            <span className={pessoa ? '' : 'text-apagado'}>{pessoa?.nome ?? 'escolher…'}</span>
+          </span>
+        </>
+      }
+    />
+  )
 }
 
 function Remover({ aoRemover }: { aoRemover: () => void }) {

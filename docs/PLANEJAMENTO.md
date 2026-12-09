@@ -1,7 +1,8 @@
 # Director — Planejamento
 
 > Documento vivo. Resume as conversas de definição do projeto (dezembro/2026) e as decisões tomadas até aqui.
-> 08/12/2026: fases 0, 1 e 2 funcionando. Fase 3 (discos) pronta para avaliação: registro de HD/SSD com arquivo oculto de identificação, leitura automática ao plugar, vínculo de pastas a projetos, medição de tamanho, alertas (cópia única, sem arquivo, SSD lotando abaixo de 15%) e seção "Onde está" no projeto. Também prontos: tela Ajustes (minha conta, clientes, modelos de etapas), senha temporária definida pelo admin e passada visual. Rodada de ajustes da 0.1.0: tipos de trabalho editáveis, foto de perfil, desfazer/refazer no app todo (⌘Z / ⇧⌘Z), lista de projetos com filtros, ordenação e colunas escolhíveis, aplicar modelo de etapas a projeto existente, detecção de projeto por subpastas numeradas ("00 - …"), projetos de cada disco na tela Discos e desfazer "Não é da produtora"; prazos atrasados/da semana destacados, alerta de disco sem conectar há 6 meses, aviso de pastas novas ao plugar e @menção no mural. Novo layout da 0.1.0 (estilo Collector): barra da esquerda com contagens (Projetos, Atenção, Discos), projetos sempre no meio em quadro por status (principal) ou lista, botão Filtros (status, cliente, tipo, pessoa, prazo, disco, backup) com etiquetas, prévia do projeto no painel da direita com um clique e modo foco com duplo clique/Enter (projeto no meio, Mural ao lado, lista estreita para pular entre projetos), painel do disco, e resumo do dia quando nada está selecionado; tema escuro e claro em Preferências (⌘,). Ficam para depois: login com Google, importação em massa do acervo, convite da equipe. Banco: rodar os arquivos de `supabase/migrations/` no SQL Editor, em ordem (até 0005).
+> 0.2.0 (lançada em 08/12/2026): o app passa a ser só **lista + detalhe**. Saem o quadro, a visão em lista antiga, o painel da direita e a visão geral de discos. Projetos: lista à esquerda (largura ajustável arrastando a borda; quanto mais larga, mais informação), sempre agrupada por status, com busca, filtros (só o número e a borda azul no botão) e ordenação; o projeto aberto fica sempre à direita, com o mural ao lado e o "Onde está" como cartão ao lado dos dados. Avisos de backup viram um "!" discreto com explicação ao passar o mouse. Todos os menus suspensos são do próprio app (nada do sistema). O app abre na tela Comigo. Discos: mesma ideia, com resumo (conectados, livre em SSD/HD) no topo da lista. Barra da esquerda enxuta: Comigo, Todos, Em andamento, Entregues e Discos; sem grupo Atenção; o resto é um resumo do dia (entregas, gravações, discos, backup). "Verificar atualizações" e a aparência foram para Preferências → Geral. O resumo "Olá, …" fica na tela Comigo. Animações no app todo (biblioteca Motion, presets em `movimento.tsx`): páginas viram da direita para a esquerda; respeita o "Reduzir movimento" do sistema.
+> 08/12/2026: fases 0, 1 e 2 funcionando. Fase 3 (discos) pronta para avaliação: registro de HD/SSD com arquivo oculto de identificação, leitura automática ao plugar, vínculo de pastas a projetos, medição de tamanho, alertas (cópia única, sem arquivo, SSD lotando abaixo de 15%) e seção "Onde está" no projeto. Também prontos: tela Ajustes (minha conta, clientes, modelos de etapas), senha temporária definida pelo admin e passada visual. Rodada de ajustes da 0.1.0: tipos de trabalho editáveis, foto de perfil, desfazer/refazer no app todo (⌘Z / ⇧⌘Z), lista de projetos com filtros, ordenação e colunas escolhíveis, aplicar modelo de etapas a projeto existente, detecção de projeto por subpastas numeradas ("00 - …"), projetos de cada disco na tela Discos e desfazer "Não é da produtora"; prazos atrasados/da semana destacados, alerta de disco sem conectar há 6 meses, aviso de pastas novas ao plugar e @menção no mural. Novo layout da 0.1.0 (estilo Collector): barra da esquerda com contagens (Projetos, Atenção, Discos), projetos sempre no meio em quadro por status (principal) ou lista, botão Filtros (status, cliente, tipo, pessoa, prazo, disco, backup) com etiquetas, prévia do projeto no painel da direita com um clique e modo foco com duplo clique/Enter (projeto no meio, Mural ao lado, lista estreita para pular entre projetos), painel do disco, e resumo do dia quando nada está selecionado; tema escuro e claro em Preferências (⌘,). Ficam para depois: login com Google, importação em massa do acervo, convite da equipe. Banco: rodar os arquivos de `supabase/migrations/` no SQL Editor, em ordem (até 0006).
 
 ---
 
@@ -131,9 +132,8 @@ Checklist curta das etapas do trabalho, criada a partir de um **modelo** por tip
 
 - Cada etapa tem **responsável**, **status** (a fazer, fazendo, feito) e **data de conclusão** (preenchida ao marcar feito).
 - Exemplos de etapas: Pré-produção, Captação, Backup do bruto, Organização + Sync, Decupagem, Color/Finalização, Arquivamento.
-- **Etapas automáticas**, ligadas aos discos (seção 7.5):
-  - **Backup do bruto** fica feito sozinho quando o projeto é detectado num SSD **e** num HD com tamanho e quantidade de arquivos iguais;
-  - **Arquivamento** fica feito sozinho quando a cópia de arquivo (HD) está completa e conferida.
+- **Todas as etapas são manuais** (decisão de 08/12/2026: as antigas "etapas automáticas" de backup do bruto e arquivamento saíram; a situação do backup continua visível em "Onde está" e nos filtros).
+- O projeto tem também um campo **Escopo**: texto livre onde o comercial cola o que o cliente passou (além das Referências, que são links).
 
 ### 6.3 Entregas (o que o cliente recebe)
 
@@ -300,7 +300,7 @@ Telas imaginadas para a v1:
 
 **Entra:**
 - login (e-mail/senha + Google), convite, papéis admin/membro;
-- projetos com etapas (incluindo as automáticas), entregas, modelos, referências por link e mural;
+- projetos com etapas (todas manuais), escopo, entregas, modelos, referências por link e mural;
 - discos (no Mac): registro, detecção automática, espaço livre, vínculo de pastas, cópias (inclusive divididas), conferência por tamanho/quantidade, alertas;
 - app no Windows para acompanhar, sem a parte de discos;
 - tela "Meu trabalho" (com "Sem dono" e "Eu faço");
@@ -333,7 +333,7 @@ Já decididas: tela "Meu trabalho" com "Sem dono" e "Eu faço" (seção 9); perm
 - **Fase 0 (fundação):** monorepo, app Electron "olá mundo" rodando em Mac e Windows, GitHub Actions gerando instaladores e **checagem de atualização funcionando** (automática no Windows, aviso + botão no Mac). Começar pela parte mais chata garante que toda versão seguinte chega fácil nos computadores.
 - **Fase 1 (login e equipe):** projeto Supabase, auth, convite, papéis, RLS.
 - **Fase 2 (projetos):** CRUD de projetos, clientes, etapas, entregas, modelos, referências, mural, tempo real.
-- **Fase 3 (discos):** detecção, registro, scan, vínculo, cópias, etapas automáticas, alertas.
+- **Fase 3 (discos):** detecção, registro, scan, vínculo, cópias, alertas.
 - **Fase 4 (polimento):** busca global, atalhos, backup do banco, testes com a equipe.
 
 ## 14. Notas para quem for programar (Claude ou pessoa)

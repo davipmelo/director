@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { tamanhoLegivel, type Copia, type EstadoCopia, type PapelCopia } from '@director/core'
 import { useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
-import { Botao, Mensagem, PilulaTipo, Secao, Seletor, quando } from './ui'
+import { Alerta, Dica, Mensagem, PilulaTipo, Seletor, quando } from './ui'
 import { ModalEscolherPasta } from './Discos'
 import { descrever, useHistorico } from './historico'
 
@@ -24,7 +24,10 @@ export function problemasDasCopias(copias: Copia[]): string[] {
   return problemas
 }
 
-/** Seção "Onde está" na tela do projeto. */
+/**
+ * Cartão "Onde está" na tela do projeto (ao lado dos dados). Os problemas de backup
+ * aparecem como um "!" discreto no título; o detalhe vem ao passar o mouse.
+ */
 export function Copias({ projeto }: { projeto: { id: string; nome: string; status: string } }) {
   const s = useSincronizacao()
   const { porId } = useEquipe()
@@ -43,41 +46,83 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
   }
 
   return (
-    <>
-      {(problemas.length > 0 || erro) && (
-        <div className="mt-5 flex flex-col gap-1">
-          {problemas.map((p) => (
-            <Mensagem key={p} tipo="aviso">
-              {p}
-            </Mensagem>
-          ))}
-          {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
+    <section className="overflow-hidden rounded-lg border border-borda bg-painel">
+      <div className="flex h-10 items-center gap-2 border-b border-borda bg-elevado/40 px-3.5">
+        <h2 className="font-semibold">Onde está</h2>
+        {problemas.length > 0 && (
+          <Alerta
+            texto={
+              <ol className="flex flex-col gap-1">
+                {problemas.map((p, i) => (
+                  <li key={p} className="flex gap-1.5">
+                    <span className="shrink-0 text-apagado tabular-nums">{i + 1}.</span>
+                    <span>{p}</span>
+                  </li>
+                ))}
+              </ol>
+            }
+          />
+        )}
+        <div className="flex-1" />
+        {s.disponivel && (
+          <button onClick={() => setVinculando(true)} className="rounded-md px-1.5 py-0.5 text-[12px] text-destaque hover:bg-elevado">
+            + Vincular pasta
+          </button>
+        )}
+      </div>
+      {erro && (
+        <div className="p-2">
+          <Mensagem tipo="erro">{erro}</Mensagem>
         </div>
       )}
-      <Secao
-        className={problemas.length > 0 || erro ? 'mt-2' : 'mt-5'}
-        titulo="Onde está"
-        detalhe={`${copias.filter((c) => c.presente).length} ${copias.length === 1 ? 'cópia' : 'cópias'}`}
-        acoes={s.disponivel && <Botao onClick={() => setVinculando(true)}>Vincular pasta…</Botao>}
-      >
-        {copias.length === 0 && (
-          <div className="p-4 text-suave">
-            Ainda não sabemos em que disco está este projeto. Conecte o disco e use "Vincular pasta…".
-          </div>
-        )}
-      {copias.map((c) => {
+      {copias.length === 0 && (
+        <div className="px-3.5 py-3 text-[12px] leading-relaxed text-apagado">
+          Ainda não sabemos em que disco está. {s.disponivel ? 'Conecte o disco e use “Vincular pasta”.' : 'Vincule a pasta num Mac.'}
+        </div>
+      )}
+      <div className="divide-y divide-borda/70">
+        {copias.map((c) => {
           const disco = s.discos.find((d) => d.id === c.disco_id)
           const conectado = disco ? !!s.volumeDoDisco(disco.id) : false
           const medindoAgora = s.medindo?.copiaId === c.id
           return (
-            <div key={c.id} className={`px-4 py-2.5 ${c.presente ? '' : 'opacity-50'}`}>
+            <div key={c.id} className={`px-3.5 py-2.5 ${c.presente ? '' : 'opacity-50'}`}>
               <div className="flex items-center gap-2">
                 {disco && <PilulaTipo tipo={disco.tipo} />}
-                <span className="truncate font-medium">{disco?.nome ?? '…'}</span>
+                <Dica
+                  className="min-w-0"
+                  texto={
+                    <>
+                      <div className="font-mono text-[11px] break-all">{c.caminho_relativo}</div>
+                      <div className="mt-1 text-apagado">
+                        conferido {quando(c.verificado_em)}
+                        {c.verificado_por && ` por ${porId.get(c.verificado_por)?.nome.split(' ')[0] ?? '?'}`}
+                      </div>
+                    </>
+                  }
+                >
+                  <span className="truncate font-medium">{disco?.nome ?? '…'}</span>
+                </Dica>
                 {conectado && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" title="Conectado agora" />}
-                {!c.presente && <span className="shrink-0 text-[11px] text-red-300">pasta não encontrada</span>}
+                <span className="flex-1" />
+                <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-suave tabular-nums">
+                  {medindoAgora ? (
+                    <span className="text-destaque">conferindo…</span>
+                  ) : (
+                    <>
+                      {tamanhoLegivel(c.tamanho_bytes)}
+                      {c.qtd_arquivos !== null && (
+                        <>
+                          <span className="h-1 w-1 rounded-full bg-apagado" />
+                          <span title="Arquivos na pasta">{c.qtd_arquivos.toLocaleString('pt-BR')} itens</span>
+                        </>
+                      )}
+                    </>
+                  )}
+                </span>
               </div>
-              <div className="mt-1.5 flex items-center gap-2">
+              {!c.presente && <div className="mt-1 text-[11px] text-red-300">pasta não encontrada no disco</div>}
+              <div className="mt-1.5 flex items-center gap-1.5">
                 <Seletor<PapelCopia>
                   valor={c.papel}
                   opcoes={[
@@ -85,7 +130,7 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                     { id: 'arquivo', nome: 'Arquivo' }
                   ]}
                   aoMudar={(v) => v && salvar(c.id, { papel: v })}
-                  className="text-[12px]"
+                  className="py-0.5 text-[12px]"
                 />
                 <Seletor<EstadoCopia>
                   valor={c.estado}
@@ -94,33 +139,32 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                     { id: 'completo', nome: 'Completa' }
                   ]}
                   aoMudar={(v) => v && salvar(c.id, { estado: v })}
-                  className={`text-[12px] ${c.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
+                  className={`py-0.5 text-[12px] ${c.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
                 />
-                <label className="flex shrink-0 items-center gap-1 text-[12px] text-suave" title="Marque se esta pasta tem só uma parte do projeto">
-                  <input type="checkbox" checked={c.parcial} onChange={(e) => salvar(c.id, { parcial: e.target.checked })} />
-                  parte
-                </label>
-              </div>
-              <div className="mt-1.5 truncate font-mono text-[11px] text-apagado" title={c.caminho_relativo}>
-                {c.caminho_relativo}
-              </div>
-              <div className="mt-0.5 text-[11px] text-apagado">
-                {medindoAgora ? (
-                  <span className="text-destaque">conferindo…</span>
-                ) : (
-                  <span>
-                    <span className="text-suave">{tamanhoLegivel(c.tamanho_bytes)}</span>
-                    {c.qtd_arquivos !== null && ` · ${c.qtd_arquivos.toLocaleString('pt-BR')} arquivos`}
-                    {' · '}conferido {quando(c.verificado_em)}
-                    {c.verificado_por && ` por ${porId.get(c.verificado_por)?.nome.split(' ')[0] ?? '?'}`}
+                <button
+                  role="checkbox"
+                  aria-checked={c.parcial}
+                  onClick={() => salvar(c.id, { parcial: !c.parcial })}
+                  title="Marque se esta pasta tem só uma parte do projeto"
+                  className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] ${
+                    c.parcial ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : 'border-borda bg-painel text-suave hover:border-apagado'
+                  }`}
+                >
+                  <span
+                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border text-[9px] leading-none ${
+                      c.parcial ? 'border-amber-400 bg-amber-400 text-black' : 'border-apagado'
+                    }`}
+                  >
+                    {c.parcial && '✓'}
                   </span>
-                )}
+                  Só parte
+                </button>
               </div>
             </div>
           )
         })}
-      </Secao>
+      </div>
       {vinculando && <ModalEscolherPasta projeto={projeto} aoFechar={() => setVinculando(false)} />}
-    </>
+    </section>
   )
 }

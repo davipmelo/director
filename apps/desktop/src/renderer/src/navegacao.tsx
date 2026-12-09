@@ -1,6 +1,6 @@
-// Estado da janela: o que está escolhido na barra da esquerda (a "fonte"),
-// o projeto selecionado (painel da direita) e como o meio mostra os projetos.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+// Estado da janela: o que está escolhido na barra da esquerda (a "fonte")
+// e o que está aberto à direita da lista (um projeto ou um disco).
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 export type ChaveAtencao = 'atrasados' | 'semArquivo' | 'divergentes' | 'semCopia' | 'copiaUnica'
 
@@ -12,26 +12,28 @@ export type Fonte =
   | { t: 'atencao'; chave: ChaveAtencao }
   | { t: 'cliente'; id: string }
   | { t: 'tipo'; id: string }
-  | { t: 'disco'; id: string }
-  | { t: 'volume'; caminho: string } // disco conectado que ainda não foi registrado
+  | { t: 'discos' } // lista de discos (o disco aberto fica em discoAberto)
 
-export type Visao = 'lista' | 'quadro'
+/** Fontes que mostram a lista de projetos. */
+export const ehFonteDeProjetos = (f: Fonte) => f.t !== 'comigo' && f.t !== 'discos'
+
+/** O que está aberto na área de discos: um disco registrado ou um disco novo conectado. */
+export type DiscoAberto = { t: 'disco'; id: string } | { t: 'volume'; caminho: string }
 
 type Navegacao = {
   fonte: Fonte
   irPara: (f: Fonte) => void
+  /** Projeto aberto à direita da lista. */
   projetoId: string | null
-  selecionar: (id: string | null) => void
-  /** Modo foco: o projeto selecionado ocupa o meio da janela. */
-  foco: boolean
   abrir: (id: string) => void
-  sairDoFoco: () => void
-  visao: Visao
-  setVisao: (v: Visao) => void
+  /** Abre um projeto vindo de fora da lista (Comigo, Discos): vai para "Todos". */
+  abrirProjeto: (id: string) => void
+  discoAberto: DiscoAberto | null
+  abrirDisco: (d: DiscoAberto | null) => void
+  /** Vai para Discos já com um disco aberto. */
+  irParaDisco: (d: DiscoAberto) => void
   abaDisco: 'projetos' | 'pastas'
   setAbaDisco: (a: 'projetos' | 'pastas') => void
-  painelAberto: boolean
-  setPainelAberto: (v: boolean) => void
   prefsAbertas: boolean
   setPrefsAbertas: (v: boolean) => void
   criando: boolean
@@ -52,52 +54,55 @@ function lerLocal<T>(chave: string, padrao: T): T {
 export const mesmaFonte = (a: Fonte, b: Fonte) => JSON.stringify(a) === JSON.stringify(b)
 
 export function ProvedorNavegacao({ children }: { children: ReactNode }) {
-  const [fonte, setFonte] = useState<Fonte>(() => {
-    const f = lerLocal<Fonte>('director:fonte', { t: 'todos' })
-    return ['volume', 'cliente', 'tipo'].includes(f.t) ? { t: 'todos' } : f
+  // O app sempre abre na tela Comigo (a página inicial).
+  const [fonte, setFonte] = useState<Fonte>({ t: 'comigo' })
+  // Último projeto aberto em cada lista, para voltar a ele ao trocar de lista.
+  const ultimos = useRef<Record<string, string>>(lerLocal('director:ultimos', {}))
+  const [projetoId, setProjetoId] = useState<string | null>(() => ultimos.current[JSON.stringify(fonte)] ?? null)
+  const [discoAberto, setDiscoAberto] = useState<DiscoAberto | null>(() => {
+    const id = localStorage.getItem('director:ultimo-disco')
+    return id ? { t: 'disco', id } : null
   })
-  const [projetoId, setProjetoId] = useState<string | null>(null)
-  const [foco, setFoco] = useState(false)
-  const [visao, setVisao] = useState<Visao>(() => (lerLocal<string>('director:visao', 'quadro') === 'lista' ? 'lista' : 'quadro'))
   const [abaDisco, setAbaDisco] = useState<'projetos' | 'pastas'>('projetos')
-  // O painel da direita lembra se fica aberto separado para a lista e para o quadro
-  // (no quadro ele começa fechado, para sobrar espaço para as colunas).
-  const [paineis, setPaineis] = useState<Record<Visao, boolean>>(() => lerLocal('director:paineis', { lista: true, quadro: false }))
-  const painelAberto = paineis[visao]
-  const setPainelAberto = (v: boolean) => setPaineis((x) => ({ ...x, [visao]: v }))
   const [prefsAbertas, setPrefsAbertas] = useState(false)
   const [criando, setCriando] = useState(false)
 
-  useEffect(() => localStorage.setItem('director:fonte', JSON.stringify(fonte)), [fonte])
-  useEffect(() => localStorage.setItem('director:visao', JSON.stringify(visao)), [visao])
-  useEffect(() => localStorage.setItem('director:paineis', JSON.stringify(paineis)), [paineis])
+  useEffect(() => {
+    if (!projetoId || !ehFonteDeProjetos(fonte)) return
+    ultimos.current[JSON.stringify(fonte)] = projetoId
+    localStorage.setItem('director:ultimos', JSON.stringify(ultimos.current))
+  }, [projetoId, fonte])
+  useEffect(() => {
+    if (discoAberto?.t === 'disco') localStorage.setItem('director:ultimo-disco', discoAberto.id)
+  }, [discoAberto])
+
+  const irPara = (f: Fonte) => {
+    setFonte(f)
+    setProjetoId(ultimos.current[JSON.stringify(f)] ?? null)
+    setAbaDisco('projetos')
+  }
 
   const valor: Navegacao = {
     fonte,
-    irPara: (f) => {
-      setFonte(f)
-      setProjetoId(null)
-      setFoco(false)
+    irPara,
+    projetoId,
+    abrir: setProjetoId,
+    abrirProjeto: (id) => {
+      setFonte({ t: 'todos' })
+      setProjetoId(id)
+    },
+    discoAberto,
+    abrirDisco: (d) => {
+      setDiscoAberto(d)
       setAbaDisco('projetos')
     },
-    projetoId,
-    selecionar: (id) => {
-      setProjetoId(id)
-      if (!id) setFoco(false)
-      else if (!foco) setPainelAberto(true)
+    irParaDisco: (d) => {
+      setFonte({ t: 'discos' })
+      setDiscoAberto(d)
+      setAbaDisco('projetos')
     },
-    foco: foco && !!projetoId,
-    abrir: (id) => {
-      setProjetoId(id)
-      setFoco(true)
-    },
-    sairDoFoco: () => setFoco(false),
-    visao,
-    setVisao,
     abaDisco,
     setAbaDisco,
-    painelAberto,
-    setPainelAberto,
     prefsAbertas,
     setPrefsAbertas,
     criando,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { traduzirErro, type Convite, type Papel, type Profile } from '@director/core'
 import { supabase } from './supabase'
 import { useSessao } from './Sessao'
-import { Avatar, Botao, Campo, Mensagem, Modal, Secao, Selo } from './ui'
+import { Avatar, Botao, Campo, Mensagem, Modal, Secao, Selo, Seletor } from './ui'
 
 /** Tela Equipe: todos veem quem está na equipe; admin convida, muda papéis e desativa. */
 export function Equipe() {
@@ -164,14 +164,15 @@ function FormConvite({ aoConvidar }: { aoConvidar: (email: string, papel: Papel)
           spellCheck={false}
           className="min-w-0 flex-1 rounded-md border border-borda bg-fundo px-3 py-1.5 outline-none select-text placeholder:text-apagado focus:border-destaque/70"
         />
-        <select
-          value={papel}
-          onChange={(e) => setPapel(e.target.value as Papel)}
-          className="rounded-md border border-borda bg-fundo px-2 py-1.5 outline-none"
-        >
-          <option value="membro">Membro</option>
-          <option value="admin">Admin</option>
-        </select>
+        <Seletor<Papel>
+          valor={papel}
+          opcoes={[
+            { id: 'membro', nome: 'Membro' },
+            { id: 'admin', nome: 'Admin' }
+          ]}
+          aoMudar={(v) => v && setPapel(v)}
+          className="w-28 py-1.5"
+        />
         <Botao tipo="submit" principal desabilitado={enviando || !email.includes('@')}>
           Convidar
         </Botao>

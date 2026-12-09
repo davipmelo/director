@@ -13,7 +13,6 @@ export async function criarEtapasDoModelo(e: Escritor, projetoId: string, modelo
     modelo.etapas.map((et, i) => ({
       projeto_id: projetoId,
       nome: et.nome,
-      automatica: et.automatica ?? null,
       ordem: primeiraOrdem + i
     }))
   )

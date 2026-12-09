@@ -1,53 +1,28 @@
-// Barra da esquerda: tudo por onde dá para navegar, sempre com a contagem ao lado.
-import { useState, type ReactNode } from 'react'
-import { STATUS_ATIVOS } from '@director/core'
+// Barra da esquerda: por onde navegar (com a contagem ao lado) e, ocupando o resto,
+// um resumo do dia que se atualiza sozinho. Cada linha do resumo leva ao lugar certo.
+import { type ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { STATUS_ATIVOS, dataLocal, diasAte, tamanhoLegivel } from '@director/core'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
 import { mesmaFonte, useNavegacao, type ChaveAtencao, type Fonte } from './navegacao'
 import { useProjetos } from './Projetos'
-import { discoEsquecido, useAlertas } from './Alertas'
+import { useAlertas } from './Alertas'
 import { useFiltroFonte, TITULOS_ATENCAO } from './Centro'
 import { useMencoes } from './Mencoes'
-import { Avatar, situacaoPrazo } from './ui'
-import { LIMITE_LIVRE } from '@director/core'
-import {
-  IconeAlertas,
-  IconeAndamento,
-  IconeDiscos,
-  IconeEngrenagem,
-  IconeEntregue,
-  IconeMeuTrabalho,
-  IconeSeta,
-  IconeTodos
-} from './icones'
-import type { Atualizacao } from './Atualizacao'
-import { BotaoVerificar } from './Atualizacao'
+import { Avatar, BarraEspaco, SeloPrazo } from './ui'
+import { MOLA } from './movimento'
+import { IconeAndamento, IconeDiscos, IconeEngrenagem, IconeEntregue, IconeMeuTrabalho, IconeTodos } from './icones'
 
-function lerAbertos(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem('director:lateral-grupos') ?? '{}')
-  } catch {
-    return {}
-  }
-}
-
-export function Lateral({ atualizacao, versao }: { atualizacao: Atualizacao; versao: string }) {
+export function Lateral() {
   const { perfil, sair } = useSessao()
   const n = useNavegacao()
   const s = useSincronizacao()
-  const a = useAlertas()
   const { projetos } = useProjetos()
   const naFonte = useFiltroFonte()
   const mencoes = useMencoes()
   const ehMac = window.director.plataforma === 'darwin'
   const tecla = ehMac ? '⌘' : 'Ctrl '
-  const [abertos, setAbertos] = useState<Record<string, boolean>>(lerAbertos)
-  const alternar = (g: string) => {
-    const novo = { ...abertos, [g]: !(abertos[g] ?? true) }
-    setAbertos(novo)
-    localStorage.setItem('director:lateral-grupos', JSON.stringify(novo))
-  }
-  const aberto = (g: string) => abertos[g] ?? true
 
   const lista = projetos ?? []
   const conta = (f: Fonte) => (projetos ? lista.filter((p) => naFonte(f, p)).length : undefined)
@@ -64,186 +39,219 @@ export function Lateral({ atualizacao, versao }: { atualizacao: Atualizacao; ver
       0
     )
 
-  const atrasados = lista.filter((p) => p.status !== 'cancelado' && situacaoPrazo(p.prazo) === 'atrasado').length
-  const atencao: { chave: ChaveAtencao; qtd: number; forte: boolean }[] = [
-    { chave: 'atrasados', qtd: atrasados, forte: true },
-    { chave: 'semArquivo', qtd: a.semArquivo.length, forte: true },
-    { chave: 'divergentes', qtd: a.divergentes.length, forte: true },
-    { chave: 'semCopia', qtd: a.semCopia.length, forte: true },
-    { chave: 'copiaUnica', qtd: a.copiaUnica.length, forte: false }
-  ]
-  const totalAtencao = atencao.filter((x) => x.forte).reduce((t, x) => t + x.qtd, 0)
-
   const novosVolumes = s.volumes.filter(
     (v) => !s.ignorados.includes(v.uuid) && (!v.identificacao || !s.discos.some((d) => d.id === v.identificacao!.id))
-  )
+  ).length
+  const conectados = s.discos.filter((d) => s.volumeDoDisco(d.id)).length
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-borda bg-lateral">
+    <aside className="flex w-56 shrink-0 flex-col border-r border-borda bg-lateral">
       <div className={`arrastavel flex h-12 shrink-0 items-end pb-2 ${ehMac ? 'pl-[84px]' : 'pl-4'}`}>
         <span className="text-[14px] font-semibold tracking-tight">Director</span>
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-4">
-        <Grupo titulo="Projetos" aberto={aberto('projetos')} aoAlternar={() => alternar('projetos')}>
-          <Item fonte={{ t: 'todos' }} icone={<IconeTodos />} nome="Todos" qtd={conta({ t: 'todos' })} atalho={`${tecla}1`} />
-          <Item fonte={{ t: 'andamento' }} icone={<IconeAndamento />} nome="Em andamento" qtd={conta({ t: 'andamento' })} atalho={`${tecla}2`} />
-          <Item fonte={{ t: 'comigo' }} icone={<IconeMeuTrabalho />} nome="Comigo" qtd={comigo} atalho={`${tecla}3`}>
-            {mencoes.naoLidas.length > 0 && (
-              <span title="Menções a você no mural" className="rounded-full bg-destaque/20 px-1.5 text-[11px] font-medium text-destaque">
-                @{mencoes.naoLidas.length}
-              </span>
-            )}
-          </Item>
-          <Item fonte={{ t: 'entregues' }} icone={<IconeEntregue />} nome="Entregues" qtd={conta({ t: 'entregues' })} atalho={`${tecla}4`} />
-        </Grupo>
-
-        {atencao.some((x) => x.qtd > 0) && (
-          <Grupo
-            titulo="Atenção"
-            detalhe={totalAtencao > 0 ? <span className="rounded-full bg-red-500/20 px-1.5 text-[10px] text-red-300">{totalAtencao}</span> : null}
-            aberto={aberto('atencao')}
-            aoAlternar={() => alternar('atencao')}
-          >
-            {atencao
-              .filter((x) => x.qtd > 0)
-              .map((x) => (
-                <Item
-                  key={x.chave}
-                  fonte={{ t: 'atencao', chave: x.chave }}
-                  icone={<IconeAlertas className={x.forte ? 'text-orange-300' : ''} />}
-                  nome={TITULOS_ATENCAO[x.chave]}
-                  qtd={x.qtd}
-                />
-              ))}
-          </Grupo>
-        )}
-
-        <Grupo titulo="Discos" aberto={aberto('discos')} aoAlternar={() => alternar('discos')}>
-          {s.discos.map((d) => {
-            const conectado = !!s.volumeDoDisco(d.id)
-            const lotando = d.capacidade_bytes && d.livre_bytes !== null && d.livre_bytes / d.capacidade_bytes < LIMITE_LIVRE
-            const esquecido = discoEsquecido(d)
-            const novas = conectado ? s.pastasNovas(d.id).length : 0
-            return (
-              <Item
-                key={d.id}
-                fonte={{ t: 'disco', id: d.id }}
-                icone={<IconeDiscos className={lotando ? 'text-red-300' : esquecido ? 'text-amber-300' : ''} />}
-                nome={d.nome}
-                qtd={new Set(s.copias.filter((c) => c.disco_id === d.id && c.presente).map((c) => c.projeto_id)).size}
-                apagado={d.status !== 'ativo'}
-                dica={lotando ? 'Lotando' : esquecido ? 'Sem conectar há mais de 6 meses' : conectado ? 'Conectado agora' : undefined}
-              >
-                {novas > 0 && <span title={`${novas} pastas novas parecem projeto`} className="h-1.5 w-1.5 rounded-full bg-sky-400" />}
-                {conectado && <span title="Conectado agora" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-              </Item>
-            )
-          })}
-          {novosVolumes.map((v) => (
-            <Item
-              key={v.caminho}
-              fonte={{ t: 'volume', caminho: v.caminho }}
-              icone={<IconeDiscos className="text-sky-300" />}
-              nome={v.nome}
-              dica="Conectado, mas o Director ainda não conhece"
-            >
-              <span className="rounded bg-sky-500/15 px-1 text-[10px] text-sky-300">novo</span>
-            </Item>
-          ))}
-          {s.discos.length === 0 && novosVolumes.length === 0 && (
-            <div className="px-2.5 py-1 text-[12px] text-apagado">Conecte um HD ou SSD da produtora.</div>
+      <nav className="flex shrink-0 flex-col gap-px px-2 pt-2 pb-3">
+        <Item fonte={{ t: 'comigo' }} icone={<IconeMeuTrabalho />} nome="Comigo" qtd={comigo}>
+          {mencoes.naoLidas.length > 0 && (
+            <span title="Menções a você no mural" className="rounded-full bg-destaque/20 px-1.5 text-[11px] font-medium text-destaque">
+              @{mencoes.naoLidas.length}
+            </span>
           )}
-        </Grupo>
-
+        </Item>
+        <Item fonte={{ t: 'todos' }} icone={<IconeTodos />} nome="Todos" qtd={conta({ t: 'todos' })} />
+        <Item fonte={{ t: 'andamento' }} icone={<IconeAndamento />} nome="Em andamento" qtd={conta({ t: 'andamento' })} />
+        <Item fonte={{ t: 'entregues' }} icone={<IconeEntregue />} nome="Entregues" qtd={conta({ t: 'entregues' })} />
+        <div className="my-1.5 h-px bg-borda/70" />
+        <Item fonte={{ t: 'discos' }} icone={<IconeDiscos />} nome="Discos" qtd={s.discos.length}>
+          {novosVolumes > 0 && <span className="rounded bg-sky-500/15 px-1 text-[10px] text-sky-300">novo</span>}
+          {conectados > 0 && <span title={`${conectados} conectado(s) agora`} className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+        </Item>
       </nav>
 
-      <div className="flex shrink-0 flex-col gap-0.5 border-t border-borda p-2">
-        <div className="group flex items-center gap-2.5 rounded-md px-2.5 py-1.5">
-          <Avatar nome={perfil!.nome} foto={perfil!.foto} tamanho={22} />
-          <div className="min-w-0 flex-1 truncate">{perfil!.nome}</div>
-          <button onClick={sair} className="text-[12px] text-apagado opacity-0 group-hover:opacity-100 hover:text-texto">
-            Sair
-          </button>
-          <button onClick={() => n.setPrefsAbertas(true)} title={`Preferências (${tecla},)`} className="rounded p-1 text-apagado hover:bg-elevado hover:text-texto">
-            <IconeEngrenagem />
-          </button>
-        </div>
-        <BotaoVerificar atualizacao={atualizacao} />
-        <div className="px-2.5 pb-0.5 text-[11px] text-apagado">Versão {versao}</div>
+      <ResumoDoDia />
+
+      <div className="group flex shrink-0 items-center gap-2.5 border-t border-borda px-4 py-3">
+        <Avatar nome={perfil!.nome} foto={perfil!.foto} tamanho={24} />
+        <div className="min-w-0 flex-1 truncate">{perfil!.nome}</div>
+        <button onClick={sair} className="text-[12px] text-apagado opacity-0 transition-opacity group-hover:opacity-100 hover:text-texto">
+          Sair
+        </button>
+        <motion.button
+          whileHover={{ rotate: 45 }}
+          transition={MOLA.rapida}
+          onClick={() => n.setPrefsAbertas(true)}
+          title={`Preferências (${tecla},)`}
+          className="rounded-md p-1 text-apagado hover:bg-elevado hover:text-texto"
+        >
+          <IconeEngrenagem />
+        </motion.button>
       </div>
     </aside>
   )
 
-  function Item({
-    fonte,
-    icone,
-    nome,
-    qtd,
-    atalho,
-    apagado,
-    dica,
-    children
-  }: {
-    fonte: Fonte
-    icone: ReactNode
-    nome: string
-    qtd?: number
-    atalho?: string
-    apagado?: boolean
-    dica?: string
-    children?: ReactNode
-  }) {
+  function Item({ fonte, icone, nome, qtd, children }: { fonte: Fonte; icone: ReactNode; nome: string; qtd?: number; children?: ReactNode }) {
     const ativo = mesmaFonte(n.fonte, fonte)
     return (
       <button
         onClick={() => n.irPara(fonte)}
-        title={dica}
-        className={`group flex w-full items-center gap-2.5 rounded-md px-2.5 py-[5px] text-left ${
-          ativo ? 'bg-elevado text-texto' : 'text-suave hover:bg-elevado/50 hover:text-texto'
-        } ${apagado ? 'opacity-50' : ''}`}
+        className={`relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-[5px] text-left transition-colors ${
+          ativo ? 'text-texto' : 'text-suave hover:bg-elevado/50 hover:text-texto'
+        }`}
       >
-        <span className={`shrink-0 ${ativo ? 'text-texto' : 'text-apagado'}`}>{icone}</span>
-        <span className="min-w-0 flex-1 truncate">{nome}</span>
-        {children}
-        {atalho && <span className="hidden text-[11px] text-apagado group-hover:inline">{atalho}</span>}
-        {qtd !== undefined && <span className={`text-[12px] tabular-nums text-apagado ${atalho ? 'group-hover:hidden' : ''}`}>{qtd}</span>}
+        {/* O fundo do item escolhido desliza de um item para o outro, como no Finder. */}
+        {ativo && <motion.span layoutId="lateral-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-elevado" />}
+        <span className={`relative shrink-0 ${ativo ? 'text-texto' : 'text-apagado'}`}>{icone}</span>
+        <span className="relative min-w-0 flex-1 truncate">{nome}</span>
+        <span className="relative flex items-center gap-2">
+          {children}
+          {qtd !== undefined && <span className="text-[12px] tabular-nums text-apagado">{qtd}</span>}
+        </span>
       </button>
     )
   }
 }
 
-function Grupo({
-  titulo,
-  detalhe,
-  aberto = true,
-  aoAlternar,
-  children
-}: {
-  titulo: string
-  detalhe?: ReactNode
-  aberto?: boolean
-  aoAlternar?: () => void
-  children: ReactNode
-}) {
+// ---------------------------------------------------------------------
+// Resumo do dia: entregas, gravações, discos e backup
+// ---------------------------------------------------------------------
+function ResumoDoDia() {
+  const n = useNavegacao()
+  const s = useSincronizacao()
+  const a = useAlertas()
+  const { projetos } = useProjetos()
+  const lista = (projetos ?? []).filter((p) => p.status !== 'cancelado' && !p.acervo)
+  const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  // Próximas entregas (as atrasadas aparecem primeiro, por serem as mais antigas).
+  const entregas = lista
+    .flatMap((p) => p.entregas.filter((e) => e.status !== 'aprovada' && e.prazo).map((e) => ({ e, p })))
+    .sort((x, y) => x.e.prazo!.localeCompare(y.e.prazo!))
+  const atrasadas = entregas.filter((x) => diasAte(x.e.prazo!) < 0).length
+  const proximas = entregas.slice(0, 5)
+
+  // Gravações de hoje até daqui a 14 dias.
+  const gravacoes = lista
+    .filter((p) => p.gravacao_inicio && diasAte(p.gravacao_fim ?? p.gravacao_inicio) >= 0 && diasAte(p.gravacao_inicio) <= 14)
+    .sort((x, y) => x.gravacao_inicio!.localeCompare(y.gravacao_inicio!))
+    .slice(0, 4)
+
+  // Discos: espaço livre por tipo.
+  const espaco = (tipo: 'SSD' | 'HD') => {
+    const ds = s.discos.filter((d) => d.status === 'ativo' && d.tipo === tipo && d.capacidade_bytes)
+    return {
+      nome: tipo === 'SSD' ? 'SSDs' : 'HDs',
+      cap: ds.reduce((t, d) => t + (d.capacidade_bytes ?? 0), 0),
+      livre: ds.reduce((t, d) => t + (d.livre_bytes ?? 0), 0),
+      qtd: ds.length
+    }
+  }
+  const espacos = [espaco('SSD'), espaco('HD')].filter((e) => e.qtd > 0)
+
+  // Backup: o que antes ficava no grupo "Atenção".
+  const backup = (
+    [
+      { chave: 'semCopia', qtd: a.semCopia.length },
+      { chave: 'semArquivo', qtd: a.semArquivo.length },
+      { chave: 'divergentes', qtd: a.divergentes.length },
+      { chave: 'copiaUnica', qtd: a.copiaUnica.length }
+    ] as { chave: ChaveAtencao; qtd: number }[]
+  ).filter((x) => x.qtd > 0)
+
   return (
-    <div className="mb-3">
-      <button
-        onClick={aoAlternar}
-        disabled={!aoAlternar}
-        title={aoAlternar ? (aberto ? 'Recolher' : 'Mostrar') : undefined}
-        className="flex w-full items-center gap-1.5 rounded px-2.5 pt-1 pb-1 text-left text-[11px] font-semibold tracking-wide text-apagado uppercase hover:text-suave"
+    <div className="min-h-0 flex-1 overflow-y-auto border-t border-borda px-2 pt-3 pb-3">
+      <div className="px-2.5 pb-2.5 text-[12px] font-medium text-suave first-letter:uppercase">{hoje}</div>
+
+      <Bloco
+        titulo="Entregas"
+        detalhe={atrasadas > 0 ? <span className="text-red-300">{atrasadas} atrasada{atrasadas > 1 ? 's' : ''}</span> : null}
+        aoVerTudo={atrasadas > 0 ? () => n.irPara({ t: 'atencao', chave: 'atrasados' }) : undefined}
       >
-        <span>{titulo}</span>
-        {detalhe}
-        <span className="flex-1" />
-        {aoAlternar && (
-          <span className={`transition-transform ${aberto ? 'rotate-90' : ''}`}>
-            <IconeSeta />
-          </span>
-        )}
-      </button>
-      {aberto && <div className="flex flex-col gap-px">{children}</div>}
+        {proximas.length === 0 && <Vazio>Nenhuma entrega com prazo.</Vazio>}
+        {proximas.map(({ e, p }) => (
+          <Linha key={e.id} aoClicar={() => n.abrirProjeto(p.id)} titulo={`${p.nome} · ${e.nome}`}>
+            <span className="min-w-0 flex-1 truncate">{p.nome}</span>
+            <SeloPrazo iso={e.prazo} vazio="" />
+          </Linha>
+        ))}
+      </Bloco>
+
+      {gravacoes.length > 0 && (
+        <Bloco titulo="Gravações">
+          {gravacoes.map((p) => (
+            <Linha key={p.id} aoClicar={() => n.abrirProjeto(p.id)} titulo={p.nome}>
+              <span className="min-w-0 flex-1 truncate">{p.nome}</span>
+              <span className="shrink-0 text-[11px] text-apagado tabular-nums">{quandoGrava(p.gravacao_inicio!)}</span>
+            </Linha>
+          ))}
+        </Bloco>
+      )}
+
+      {espacos.length > 0 && (
+      <Bloco titulo="Discos">
+        {espacos.map((e) => (
+          <button key={e.nome} onClick={() => n.irPara({ t: 'discos' })} className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-elevado/60">
+            <div className="mb-1 flex items-baseline text-[12px]">
+              <span className="flex-1 text-suave">{e.nome}</span>
+              <span className="text-[11px] text-apagado tabular-nums">{tamanhoLegivel(e.livre)} livres</span>
+            </div>
+            <BarraEspaco capacidade={e.cap} livre={e.livre} className="h-1" />
+          </button>
+        ))}
+      </Bloco>
+      )}
+
+      {backup.length > 0 && (
+        <Bloco titulo="Backup">
+          {backup.map((x) => (
+            <Linha key={x.chave} aoClicar={() => n.irPara({ t: 'atencao', chave: x.chave })}>
+              <span className="min-w-0 flex-1 truncate">{TITULOS_ATENCAO[x.chave]}</span>
+              <span className="shrink-0 text-[11px] text-apagado tabular-nums">{x.qtd}</span>
+            </Linha>
+          ))}
+        </Bloco>
+      )}
     </div>
   )
+}
+
+/** "hoje", "amanhã", "sex 12". */
+function quandoGrava(iso: string): string {
+  const dias = diasAte(iso)
+  if (dias <= 0) return 'hoje'
+  if (dias === 1) return 'amanhã'
+  return dataLocal(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric' }).replace('.', '').replace(',', '')
+}
+
+function Bloco({ titulo, detalhe, aoVerTudo, children }: { titulo: string; detalhe?: ReactNode; aoVerTudo?: () => void; children: ReactNode }) {
+  return (
+    <div className="mb-3.5">
+      <div className="flex items-center gap-2 px-2.5 pb-1 text-[11px]">
+        <span className="font-semibold tracking-wide text-apagado uppercase">{titulo}</span>
+        {detalhe}
+        <span className="flex-1" />
+        {aoVerTudo && (
+          <button onClick={aoVerTudo} className="text-apagado hover:text-texto">
+            ver ›
+          </button>
+        )}
+      </div>
+      <div className="flex flex-col">{children}</div>
+    </div>
+  )
+}
+
+function Linha({ aoClicar, titulo, children }: { aoClicar: () => void; titulo?: string; children: ReactNode }) {
+  return (
+    <button
+      onClick={aoClicar}
+      title={titulo}
+      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1 text-left text-[12px] text-suave transition-colors hover:bg-elevado/60 hover:text-texto"
+    >
+      {children}
+    </button>
+  )
+}
+
+function Vazio({ children }: { children: ReactNode }) {
+  return <div className="px-2.5 py-1 text-[12px] text-apagado">{children}</div>
 }

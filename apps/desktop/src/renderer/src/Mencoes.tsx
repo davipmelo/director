@@ -4,6 +4,7 @@ import type { Profile } from '@director/core'
 import { supabase } from './supabase'
 import { useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
+import { Avatar } from './ui'
 
 const CHAVE_LIDAS = 'director:mencoes-lidas'
 const EVENTO_LIDAS = 'director:mencoes-lidas'
@@ -89,8 +90,10 @@ export function CaixaComentario({
 
   const sugestoes = busca
     ? pessoas
-        .filter((p) => p.ativo && p.id !== perfil?.id)
+        .filter((p) => p.ativo)
         .filter((p) => simples(p.nome).split(' ').some((parte) => parte.startsWith(simples(busca.termo))) || simples(p.nome).startsWith(simples(busca.termo)))
+        // Eu apareço por último (mencionar a si mesmo não avisa ninguém).
+        .sort((a, b) => (a.id === perfil?.id ? 1 : b.id === perfil?.id ? -1 : a.nome.localeCompare(b.nome)))
         .slice(0, 6)
     : []
 
@@ -128,6 +131,11 @@ export function CaixaComentario({
         }}
         onBlur={() => setTimeout(() => setBusca(null), 150)}
         onKeyDown={(e) => {
+          if (busca && e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            return setBusca(null)
+          }
           if (sugestoes.length) {
             if (e.key === 'ArrowDown') {
               e.preventDefault()
@@ -152,8 +160,9 @@ export function CaixaComentario({
         placeholder={placeholder}
         className="w-full resize-none rounded-md border border-borda bg-fundo px-3 py-2 outline-none select-text placeholder:text-apagado focus:border-destaque/70"
       />
-      {sugestoes.length > 0 && (
-        <div className="absolute top-full left-0 z-20 mt-1 w-full overflow-hidden rounded-md border border-borda bg-elevado shadow-xl">
+      {busca && (
+        <div className="absolute top-full left-0 z-30 mt-1 w-full overflow-hidden rounded-lg border border-borda bg-elevado p-1 shadow-2xl">
+          {sugestoes.length === 0 && <div className="px-2 py-1.5 text-[12px] text-apagado">Ninguém da equipe com esse nome.</div>}
           {sugestoes.map((p, i) => (
             <button
               type="button"
@@ -162,9 +171,12 @@ export function CaixaComentario({
                 e.preventDefault()
                 escolher(p)
               }}
-              className={`block w-full truncate px-3 py-1.5 text-left ${i === escolhido ? 'bg-destaque/20 text-texto' : 'text-suave hover:bg-painel'}`}
+              onMouseEnter={() => setEscolhido(i)}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left ${i === escolhido ? 'bg-destaque/20 text-texto' : 'text-suave'}`}
             >
-              {p.nome}
+              <Avatar nome={p.nome} foto={p.foto} tamanho={18} />
+              <span className="min-w-0 flex-1 truncate">{p.nome}</span>
+              {p.id === perfil?.id && <span className="text-[11px] text-apagado">você</span>}
             </button>
           ))}
         </div>
