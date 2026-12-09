@@ -22,19 +22,24 @@ export type Convite = {
   convidado_por: string | null
   criado_em: string
   usado_em: string | null
+  /** Código que o admin passa para a pessoa criar a conta. */
+  codigo: string
+  expira_em: string
 }
 
 /** Traduz os erros do Supabase para mensagens claras em português. */
 export function traduzirErro(mensagem: string): string {
   const m = mensagem.toLowerCase()
   if (m.includes('database error saving new user') || m.includes('director_sem_convite'))
-    return 'Este e-mail ainda não foi convidado. Peça a um admin para te convidar.'
+    return 'Convite não encontrado: confira o e-mail e o código. Se o convite venceu (vale 7 dias), peça um código novo ao admin.'
   if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos.'
   if (m.includes('user already registered')) return 'Já existe uma conta com este e-mail. Use "Entrar".'
   if (m.includes('email not confirmed'))
     return 'E-mail ainda não confirmado. Avise o admin: a confirmação de e-mail deveria estar desligada.'
   if (m.includes('password should be at least') || m.includes('weak password'))
-    return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.'
+    return 'Senha fraca. Use pelo menos 10 caracteres, misturando letras e números.'
+  if (m.includes('invalid totp') || m.includes('invalid mfa') || m.includes('mfa_verification_failed'))
+    return 'Código errado ou vencido. Confira no app de códigos e tente de novo.'
   if (m.includes('unable to validate email') || m.includes('invalid format'))
     return 'E-mail inválido.'
   if (m.includes('duplicate key') && m.includes('convites')) return 'Este e-mail já foi convidado.'

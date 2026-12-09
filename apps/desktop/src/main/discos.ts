@@ -8,10 +8,11 @@
 // Eles são criados com a opção "wx", que falha se o arquivo já existir,
 // então nada é sobrescrito sem um pedido explícito de "substituir".
 
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, shell } from 'electron'
+import { tratar } from './seguranca'
 import { execFile, spawn } from 'node:child_process'
-import { promises as fsp, watch, statfsSync, type FSWatcher } from 'node:fs'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { promises as fsp, realpathSync, watch, statfsSync, type FSWatcher } from 'node:fs'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import type {
   IdentificacaoDisco,
   IdentificacaoPasta,
@@ -63,12 +64,28 @@ function plistParaJson(plist: string): Promise<Record<string, unknown>> {
   })
 }
 
-/** Garante que o caminho fica dentro do volume (proteção contra "../"). */
+/**
+ * Garante que o caminho fica dentro de um disco externo.
+ * Confere o texto (contra "../") e também o caminho real, seguindo atalhos: o
+ * "Macintosh HD" aparece em /Volumes mas aponta para o disco do próprio Mac, e um
+ * atalho dentro do disco poderia levar para fora dele.
+ */
 function dentroDoVolume(volume: string, relativo: string): string {
   const base = resolve(RAIZ_VOLUMES, volume.replace(/^\/Volumes\//, ''))
-  if (!base.startsWith(RAIZ_VOLUMES + sep)) throw new Error('Volume inválido.')
+  if (!base.startsWith(RAIZ_VOLUMES + sep) || base.slice(RAIZ_VOLUMES.length + 1).includes(sep))
+    throw new Error('Volume inválido.')
   const alvo = resolve(base, relativo || '.')
   if (alvo !== base && !alvo.startsWith(base + sep)) throw new Error('Caminho fora do disco.')
+
+  const baseReal = realpathSync(base)
+  if (!baseReal.startsWith(RAIZ_VOLUMES + sep)) throw new Error('Este não é um disco externo.')
+  let alvoReal: string
+  try {
+    alvoReal = realpathSync(alvo)
+  } catch {
+    alvoReal = join(realpathSync(dirname(alvo)), basename(alvo)) // arquivo ainda não existe
+  }
+  if (alvoReal !== baseReal && !alvoReal.startsWith(baseReal + sep)) throw new Error('Caminho fora do disco.')
   return alvo
 }
 
@@ -337,6 +354,11 @@ export async function escolherPastaNoFinder(
     throw new Error('Escolha uma pasta dentro de um HD ou SSD externo (não a raiz do disco).')
   const volume = join(RAIZ_VOLUMES, partes[0])
   const rel = partes.slice(1).join('/')
+  try {
+    dentroDoVolume(volume, rel)
+  } catch {
+    throw new Error('Escolha uma pasta dentro de um HD ou SSD externo.')
+  }
   const vinculo = await lerJson<IdentificacaoPasta>(join(escolhido, ARQUIVO_PASTA))
   return {
     volume,
@@ -485,22 +507,22 @@ async function dataDoVideo(caminho: string): Promise<Date | null> {
 let observador: FSWatcher | null = null
 
 export function iniciarDiscos(): void {
-  ipcMain.handle('discos:disponivel', () => ehMac)
-  ipcMain.handle('discos:volumes', () => listarVolumes())
-  ipcMain.handle('discos:registrar', (_e, caminho: string, ident: IdentificacaoDisco) => registrarDisco(caminho, ident))
-  ipcMain.handle('discos:pastas', (_e, caminho: string) => procurarPastas(caminho))
-  ipcMain.handle('discos:medir', (_e, caminho: string, relativo: string) => medirPasta(caminho, relativo))
-  ipcMain.handle('discos:cancelar-medicao', (_e, caminho: string, relativo: string) => {
+  tratar('discos:disponivel', () => ehMac)
+  tratar('discos:volumes', () => listarVolumes())
+  tratar('discos:registrar', (_e, caminho: string, ident: IdentificacaoDisco) => registrarDisco(caminho, ident))
+  tratar('discos:pastas', (_e, caminho: string) => procurarPastas(caminho))
+  tratar('discos:medir', (_e, caminho: string, relativo: string) => medirPasta(caminho, relativo))
+  tratar('discos:cancelar-medicao', (_e, caminho: string, relativo: string) => {
     medicoesCanceladas.add(dentroDoVolume(caminho, relativo))
   })
-  ipcMain.handle(
+  tratar(
     'discos:vincular',
     (_e, caminho: string, relativo: string, ident: IdentificacaoPasta, substituir: boolean) =>
       vincularPasta(caminho, relativo, ident, substituir)
   )
-  ipcMain.handle('discos:escolher-pasta', (_e, caminho: string | null) => escolherPastaNoFinder(caminho))
-  ipcMain.handle('discos:analisar', (_e, caminho: string, relativo: string) => analisarPasta(caminho, relativo))
-  ipcMain.handle('discos:mostrar', (_e, caminho: string, relativo: string) => {
+  tratar('discos:escolher-pasta', (_e, caminho: string | null) => escolherPastaNoFinder(caminho))
+  tratar('discos:analisar', (_e, caminho: string, relativo: string) => analisarPasta(caminho, relativo))
+  tratar('discos:mostrar', (_e, caminho: string, relativo: string) => {
     shell.showItemInFolder(dentroDoVolume(caminho, relativo))
   })
 

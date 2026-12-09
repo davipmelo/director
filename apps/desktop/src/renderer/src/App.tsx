@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { FaixaAtualizacao, useAtualizacao } from './Atualizacao'
 import { useSessao } from './Sessao'
 import { ContaDesativada, Login } from './Login'
+import { AdminAtivarDuasEtapas, PedirCodigo } from './duasEtapas'
 import { ProvedorEquipe } from './dados'
 import { ProvedorSincronizacao } from './sincronizacao'
 import { ProvedorHistorico } from './historico'
@@ -15,10 +16,14 @@ import { Preferencias } from './Ajustes'
 import { ProvedorMenuContexto } from './menuContexto'
 
 export function App() {
-  const { carregando, sessao, perfil } = useSessao()
+  const { carregando, sessao, perfil, nivel } = useSessao()
   if (carregando) return <div className="arrastavel h-full" />
   if (!sessao) return <Login />
+  // Quem ligou a verificação em duas etapas digita o código do celular antes de tudo.
+  if (nivel?.proximo === 'aal2' && nivel.atual !== 'aal2') return <PedirCodigo />
   if (!perfil || !perfil.ativo) return <ContaDesativada />
+  // Admin sem a verificação precisa ligar antes de usar o app.
+  if (perfil.papel === 'admin' && nivel?.atual !== 'aal2') return <AdminAtivarDuasEtapas />
   return (
     <ProvedorMovimento>
     <ProvedorEquipe>

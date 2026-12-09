@@ -12,6 +12,7 @@ export function Login() {
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
+  const [codigo, setCodigo] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -32,14 +33,18 @@ export function Login() {
           setErro('Escreva o seu nome.')
           return
         }
-        if (senha.length < 8) {
-          setErro('A senha precisa ter pelo menos 8 caracteres.')
+        if (codigo.trim().length < 8) {
+          setErro('Digite o código do convite (8 letras e números) que o admin te passou.')
+          return
+        }
+        if (senha.length < 10) {
+          setErro('A senha precisa ter pelo menos 10 caracteres.')
           return
         }
         const { data, error } = await supabase.auth.signUp({
           email: emailLimpo,
           password: senha,
-          options: { data: { nome: nome.trim() } }
+          options: { data: { nome: nome.trim(), codigo: codigo.trim().toUpperCase() } }
         })
         if (error) setErro(traduzirErro(error.message))
         else if (!data.session)
@@ -76,8 +81,16 @@ export function Login() {
               autoFocus={modo === 'entrar'}
               autoComplete="email"
             />
+            {modo === 'criar' && (
+              <Campo
+                rotulo="Código do convite (o admin te passa)"
+                valor={codigo}
+                aoMudar={(v) => setCodigo(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
+                autoComplete="off"
+              />
+            )}
             <Campo
-              rotulo={modo === 'criar' ? 'Crie uma senha (mín. 8 caracteres)' : 'Senha'}
+              rotulo={modo === 'criar' ? 'Crie uma senha (mín. 10 caracteres)' : 'Senha'}
               tipo="password"
               valor={senha}
               aoMudar={setSenha}
