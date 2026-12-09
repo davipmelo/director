@@ -12,7 +12,7 @@ import { useFiltroFonte, TITULOS_ATENCAO } from './Centro'
 import { useMencoes } from './Mencoes'
 import { Avatar, BarraEspaco, SeloPrazo } from './ui'
 import { MOLA } from './movimento'
-import { IconeAndamento, IconeDiscos, IconeEngrenagem, IconeEntregue, IconeMeuTrabalho, IconeTodos } from './icones'
+import { IconeDiscos, IconeEngrenagem, IconeInicio, IconeTodos } from './icones'
 
 export function Lateral() {
   const { perfil, sair } = useSessao()
@@ -28,7 +28,7 @@ export function Lateral() {
   const conta = (f: Fonte) => (projetos ? lista.filter((p) => naFonte(f, p)).length : undefined)
   const eu = perfil!.id
 
-  // "Comigo": etapas e entregas abertas que estão comigo em projetos em andamento.
+  // "Início": etapas e entregas abertas que estão comigo em projetos em andamento.
   const comigo = lista
     .filter((p) => !p.acervo && STATUS_ATIVOS.includes(p.status))
     .reduce(
@@ -51,7 +51,7 @@ export function Lateral() {
       </div>
 
       <nav className="flex shrink-0 flex-col gap-px px-2 pt-2 pb-3">
-        <Item fonte={{ t: 'comigo' }} icone={<IconeMeuTrabalho />} nome="Comigo" qtd={comigo}>
+        <Item fonte={{ t: 'comigo' }} icone={<IconeInicio />} nome="Início" qtd={comigo}>
           {mencoes.naoLidas.length > 0 && (
             <span title="Menções a você no mural" className="rounded-full bg-destaque/20 px-1.5 text-[11px] font-medium text-destaque">
               @{mencoes.naoLidas.length}
@@ -59,9 +59,6 @@ export function Lateral() {
           )}
         </Item>
         <Item fonte={{ t: 'todos' }} icone={<IconeTodos />} nome="Todos" qtd={conta({ t: 'todos' })} />
-        <Item fonte={{ t: 'andamento' }} icone={<IconeAndamento />} nome="Em andamento" qtd={conta({ t: 'andamento' })} />
-        <Item fonte={{ t: 'entregues' }} icone={<IconeEntregue />} nome="Entregues" qtd={conta({ t: 'entregues' })} />
-        <div className="my-1.5 h-px bg-borda/70" />
         <Item fonte={{ t: 'discos' }} icone={<IconeDiscos />} nome="Discos" qtd={s.discos.length}>
           {novosVolumes > 0 && <span className="rounded bg-sky-500/15 px-1 text-[10px] text-sky-300">novo</span>}
           {conectados > 0 && <span title={`${conectados} conectado(s) agora`} className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}

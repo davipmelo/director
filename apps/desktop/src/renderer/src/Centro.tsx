@@ -1,18 +1,17 @@
 // O meio da janela, em formato lista + detalhe:
 //   projetos → lista de projetos à esquerda e o projeto aberto à direita (sempre há um aberto)
 //   discos   → lista de discos à esquerda e o disco aberto à direita
-//   comigo   → o seu trabalho e o resumo do dia (página própria)
+//   comigo   → tela Início: o seu trabalho e o resumo do dia (página própria)
 // Trocar de tela ou de item vira a página: a nova entra pela direita, a antiga sai pela esquerda.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { STATUS_ATIVOS } from '@director/core'
 import { useEquipe } from './dados'
 import { useNavegacao, type Fonte } from './navegacao'
 import { useAlertas } from './Alertas'
 import { NovoProjeto, useProjetos, type ProjetoLista } from './Projetos'
 import { ListaProjetos, useEstadoLista } from './ListaProjetos'
 import { Comigo } from './Resumo'
-import { TelaDiscos } from './PaginaDiscos'
+import { EscolherModoDiscos, TelaDiscos } from './PaginaDiscos'
 import { Botao, Mensagem, situacaoPrazo } from './ui'
 import { ProjetoAberto } from './Projeto'
 import { instantaneo, virarPagina } from './movimento'
@@ -25,12 +24,8 @@ export function useTituloFonte(): (f: Fonte) => string {
     switch (f.t) {
       case 'todos':
         return 'Todos os projetos'
-      case 'andamento':
-        return 'Em andamento'
-      case 'entregues':
-        return 'Entregues'
       case 'comigo':
-        return 'Comigo'
+        return 'Início'
       case 'atencao':
         return TITULOS_ATENCAO[f.chave]
       case 'cliente':
@@ -67,10 +62,6 @@ export function useFiltroFonte(): (f: Fonte, p: ProjetoLista) => boolean {
     switch (f.t) {
       case 'todos':
         return !p.acervo
-      case 'andamento':
-        return !p.acervo && STATUS_ATIVOS.includes(p.status)
-      case 'entregues':
-        return !p.acervo && p.status === 'entregue'
       case 'atencao':
         if (f.chave === 'atrasados') return situacaoPrazo(p.prazo) === 'atrasado' && p.status !== 'cancelado'
         return ids[f.chave].has(p.id)
@@ -171,6 +162,7 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
         {contagem && <span className="shrink-0 text-[12px] text-apagado tabular-nums">{contagem}</span>}
         <div className="flex-1" />
         <div className="nao-arrastavel flex shrink-0 items-center gap-2">
+          {tela === 'discos' && <EscolherModoDiscos />}
           <Botao principal onClick={() => n.setCriando(true)}>
             Novo projeto
           </Botao>
@@ -208,7 +200,7 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
               </div>
             </motion.div>
           ) : tela === 'discos' ? (
-            <motion.div key="discos" {...virarPagina} className="absolute inset-0 flex">
+            <motion.div key="discos" {...virarPagina} className="absolute inset-0">
               <TelaDiscos />
             </motion.div>
           ) : (

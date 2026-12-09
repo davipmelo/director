@@ -27,6 +27,7 @@ import { descrever, useHistorico } from './historico'
 import { EscolherTipos } from './Tipos'
 import { AplicarModelo } from './Modelos'
 import { CaixaComentario, TextoComMencoes, acharMencoes } from './Mencoes'
+import { IconeCopiar, IconeOk } from './icones'
 
 const campo = classeInput.replace('w-full ', '')
 
@@ -122,11 +123,12 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
             )}
 
             {/* Dados do projeto e, ao lado (quando cabe), onde ele está. */}
-            <div className="flex flex-wrap items-start gap-x-6 gap-y-5">
-              <div className="min-w-[340px] flex-[2_1_380px]">
+            {/* O cartão "Onde está" estica para ter a mesma altura dos dados (do Tipo até a Pasta). */}
+            <div className="flex flex-wrap items-stretch gap-x-6 gap-y-5">
+              <div className="min-w-[340px] flex-[2_1_380px] self-start">
                 <Cabecalho p={p} pasta={pasta} salvar={salvarProjeto} />
               </div>
-              <div className="min-w-[260px] flex-[1_1_280px]">
+              <div className="flex min-w-[260px] flex-[1_1_280px] flex-col">
                 <Copias projeto={{ id, nome: p.nome, status: p.status }} />
               </div>
             </div>
@@ -206,18 +208,24 @@ function Cabecalho({
       <Campo nome="Pasta">
         {pasta ? (
           <div className="flex min-w-0 items-center gap-2">
-            <code className="min-w-0 truncate font-mono text-[11px] text-suave" title={pasta}>
+            <code className="min-w-0 truncate font-mono text-[11px] text-suave select-text" title={pasta}>
               {pasta}
             </code>
             <button
-              className="shrink-0 text-[12px] text-destaque hover:underline"
+              title="Copiar o nome da pasta"
+              className={`flex h-[22px] shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] transition-colors ${
+                copiado
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-borda bg-painel text-suave hover:border-apagado hover:text-texto'
+              }`}
               onClick={() => {
                 navigator.clipboard.writeText(pasta)
                 setCopiado(true)
                 setTimeout(() => setCopiado(false), 1500)
               }}
             >
-              {copiado ? 'copiado ✓' : 'copiar'}
+              {copiado ? <IconeOk /> : <IconeCopiar />}
+              {copiado ? 'Copiado' : 'Copiar'}
             </button>
           </div>
         ) : (
@@ -441,13 +449,10 @@ function Entregas({
             >
               {aprovada && <span className="text-[10px]">✓</span>}
             </button>
-            {/* Nome e, ao lado, formato e alterações (só quando existem; "+ formato" aparece ao passar o mouse). */}
+            {/* Nome e, ao lado, as rodadas de alteração (quando existem). O formato vai no próprio nome. */}
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <div className={`min-w-0 shrink ${aprovada ? 'text-apagado line-through' : ''}`}>
                 <TextoEditavel valor={e.nome} aoSalvar={(v) => v.trim() && salvar(e, { nome: v.trim() })} />
-              </div>
-              <div className={`min-w-0 shrink-[2] text-[12px] text-apagado ${e.formato ? '' : 'opacity-0 group-hover:opacity-100'}`}>
-                <TextoEditavel valor={e.formato} vazio="+ formato" aoSalvar={(v) => salvar(e, { formato: v.trim() })} className="px-1" />
               </div>
               {e.rodadas_alteracao > 0 && (
                 <span className="shrink-0 rounded bg-orange-500/15 px-1.5 text-[11px] text-orange-300" title="Rodadas de alteração">
@@ -468,18 +473,89 @@ function Entregas({
           </div>
         )
       })}
-      <Adicionar
-        placeholder="Nova entrega… (ex.: Vídeo principal)"
-        aoAdicionar={async (nome) =>
-          aoErro(await h.criar('entregas', { projeto_id: projetoId, nome, ordem: (entregas.at(-1)?.ordem ?? -1) + 1 }, `entrega “${nome}” criada`))
-        }
+      <NovaEntrega
+        aoAdicionar={async (campos) => {
+          const falha = await h.criar(
+            'entregas',
+            { projeto_id: projetoId, ordem: (entregas.at(-1)?.ordem ?? -1) + 1, ...campos },
+            `entrega “${campos.nome}” criada`
+          )
+          aoErro(
+            falha && /a_fazer/.test(falha)
+              ? 'O status “A fazer” ainda não existe no banco. Rode a migração 0007 no Supabase (supabase/migrations/0007_entrega_a_fazer.sql).'
+              : falha
+          )
+          return !falha
+        }}
       />
     </Secao>
   )
 }
 
+/**
+ * Linha para criar uma entrega: nome e, nas mesmas colunas das entregas de cima,
+ * prazo, status e quem faz. Enter (ou "Adicionar") cria; os campos voltam ao padrão.
+ */
+function NovaEntrega({
+  aoAdicionar
+}: {
+  aoAdicionar: (c: { nome: string; prazo: string | null; status: StatusEntrega; responsavel_id: string | null }) => Promise<boolean>
+}) {
+  const [nome, setNome] = useState('')
+  const [prazo, setPrazo] = useState<string | null>(null)
+  const [status, setStatus] = useState<StatusEntrega>('a_fazer')
+  const [responsavel, setResponsavel] = useState<string | null>(null)
+  const escrevendo = nome.trim().length > 0
+  async function enviar(ev: FormEvent) {
+    ev.preventDefault()
+    if (!escrevendo) return
+    if (await aoAdicionar({ nome: nome.trim(), prazo, status, responsavel_id: responsavel })) {
+      setNome('')
+      setPrazo(null)
+      setStatus('a_fazer')
+      setResponsavel(null)
+    }
+  }
+  return (
+    <form onSubmit={enviar} className="group flex items-center gap-3 px-3 py-2">
+      <span className="h-4 w-4 shrink-0 rounded-full border border-dashed border-apagado/60" />
+      <input
+        value={nome}
+        onChange={(e) => setNome(e.target.value)}
+        placeholder="Nova entrega… (ex.: Reels 30s vertical)"
+        spellCheck={false}
+        className="min-w-0 flex-1 bg-transparent py-0.5 outline-none select-text placeholder:text-apagado"
+      />
+      <div className={`flex shrink-0 items-center gap-3 transition-opacity ${escrevendo ? '' : 'opacity-40 group-focus-within:opacity-100 group-hover:opacity-100'}`}>
+        <PrazoEntrega iso={prazo} apagado={false} aoMudar={setPrazo} sempreVisivel />
+        <Seletor<StatusEntrega>
+          valor={status}
+          opcoes={STATUS_ENTREGA.map((s) => ({ id: s.id, nome: s.nome }))}
+          aoMudar={(v) => v && setStatus(v)}
+          alinhar="direita"
+          className={`w-[118px] shrink-0 py-0.5 text-[12px] ${classeStatus(status)}`}
+        />
+        <Responsavel id={responsavel} aoMudar={setResponsavel} />
+        <button type="submit" title="Adicionar (Enter)" className="text-destaque disabled:text-apagado" disabled={!escrevendo}>
+          ↵
+        </button>
+      </div>
+    </form>
+  )
+}
+
 /** Prazo de uma entrega em "dd/mm", com a cor do prazo; clique abre o calendário. Sem prazo, "+ prazo" só ao passar o mouse. */
-function PrazoEntrega({ iso, apagado, aoMudar }: { iso: string | null; apagado: boolean; aoMudar: (v: string | null) => void }) {
+function PrazoEntrega({
+  iso,
+  apagado,
+  aoMudar,
+  sempreVisivel
+}: {
+  iso: string | null
+  apagado: boolean
+  aoMudar: (v: string | null) => void
+  sempreVisivel?: boolean
+}) {
   const ref = useRef<HTMLInputElement>(null)
   const abrir = () => {
     try {
@@ -492,6 +568,7 @@ function PrazoEntrega({ iso, apagado, aoMudar }: { iso: string | null; apagado: 
     <div className="relative w-[64px] shrink-0 text-right">
       {iso ? (
         <button
+          type="button"
           onClick={abrir}
           title={`${dataLocal(iso).toLocaleDateString('pt-BR')} · ${textoPrazo(iso)}`}
           className={`rounded-md px-1.5 py-0.5 text-[12px] tabular-nums hover:bg-elevado ${apagado ? 'text-apagado' : corPrazo(diasAte(iso)) || 'text-suave'}`}
@@ -499,7 +576,11 @@ function PrazoEntrega({ iso, apagado, aoMudar }: { iso: string | null; apagado: 
           {dataLocal(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
         </button>
       ) : (
-        <button onClick={abrir} className="rounded-md px-1.5 py-0.5 text-[12px] text-apagado opacity-0 group-hover:opacity-100 hover:bg-elevado hover:text-suave">
+        <button
+          type="button"
+          onClick={abrir}
+          className={`rounded-md px-1.5 py-0.5 text-[12px] text-apagado hover:bg-elevado hover:text-suave ${sempreVisivel ? '' : 'opacity-0 group-hover:opacity-100'}`}
+        >
           + prazo
         </button>
       )}
@@ -702,6 +783,7 @@ function Responsavel({ id, aoMudar, discreto }: { id: string | null; aoMudar: (v
       />
       {!id && perfil && (
         <button
+          type="button"
           onClick={() => aoMudar(perfil.id)}
           className="absolute inset-y-0 right-0 left-[30px] my-auto flex h-[22px] items-center rounded-md bg-painel px-1.5 text-[12px] text-destaque opacity-0 transition-opacity group-hover:opacity-100 hover:bg-elevado"
         >

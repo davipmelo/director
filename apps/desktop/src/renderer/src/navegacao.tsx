@@ -6,9 +6,7 @@ export type ChaveAtencao = 'atrasados' | 'semArquivo' | 'divergentes' | 'semCopi
 
 export type Fonte =
   | { t: 'todos' }
-  | { t: 'andamento' }
-  | { t: 'entregues' }
-  | { t: 'comigo' }
+  | { t: 'comigo' } // tela Início (Home)
   | { t: 'atencao'; chave: ChaveAtencao }
   | { t: 'cliente'; id: string }
   | { t: 'tipo'; id: string }
@@ -26,7 +24,7 @@ type Navegacao = {
   /** Projeto aberto à direita da lista. */
   projetoId: string | null
   abrir: (id: string) => void
-  /** Abre um projeto vindo de fora da lista (Comigo, Discos): vai para "Todos". */
+  /** Abre um projeto vindo de fora da lista (Início, Discos): vai para "Todos". */
   abrirProjeto: (id: string) => void
   discoAberto: DiscoAberto | null
   abrirDisco: (d: DiscoAberto | null) => void
@@ -34,11 +32,16 @@ type Navegacao = {
   irParaDisco: (d: DiscoAberto) => void
   abaDisco: 'projetos' | 'pastas'
   setAbaDisco: (a: 'projetos' | 'pastas') => void
+  /** Tela Discos: tudo numa lista só (com o disco aberto ao lado) ou cada disco com a sua lista de projetos. */
+  modoDiscos: ModoDiscos
+  setModoDiscos: (m: ModoDiscos) => void
   prefsAbertas: boolean
   setPrefsAbertas: (v: boolean) => void
   criando: boolean
   setCriando: (v: boolean) => void
 }
+
+export type ModoDiscos = 'unificado' | 'porDisco'
 
 const Contexto = createContext<Navegacao | null>(null)
 
@@ -54,7 +57,7 @@ function lerLocal<T>(chave: string, padrao: T): T {
 export const mesmaFonte = (a: Fonte, b: Fonte) => JSON.stringify(a) === JSON.stringify(b)
 
 export function ProvedorNavegacao({ children }: { children: ReactNode }) {
-  // O app sempre abre na tela Comigo (a página inicial).
+  // O app sempre abre na tela Início.
   const [fonte, setFonte] = useState<Fonte>({ t: 'comigo' })
   // Último projeto aberto em cada lista, para voltar a ele ao trocar de lista.
   const ultimos = useRef<Record<string, string>>(lerLocal('director:ultimos', {}))
@@ -64,6 +67,7 @@ export function ProvedorNavegacao({ children }: { children: ReactNode }) {
     return id ? { t: 'disco', id } : null
   })
   const [abaDisco, setAbaDisco] = useState<'projetos' | 'pastas'>('projetos')
+  const [modoDiscos, setModoDiscos] = useState<ModoDiscos>(() => lerLocal('director:modo-discos', 'unificado'))
   const [prefsAbertas, setPrefsAbertas] = useState(false)
   const [criando, setCriando] = useState(false)
 
@@ -72,6 +76,9 @@ export function ProvedorNavegacao({ children }: { children: ReactNode }) {
     ultimos.current[JSON.stringify(fonte)] = projetoId
     localStorage.setItem('director:ultimos', JSON.stringify(ultimos.current))
   }, [projetoId, fonte])
+  useEffect(() => {
+    localStorage.setItem('director:modo-discos', JSON.stringify(modoDiscos))
+  }, [modoDiscos])
   useEffect(() => {
     if (discoAberto?.t === 'disco') localStorage.setItem('director:ultimo-disco', discoAberto.id)
   }, [discoAberto])
@@ -98,11 +105,14 @@ export function ProvedorNavegacao({ children }: { children: ReactNode }) {
     },
     irParaDisco: (d) => {
       setFonte({ t: 'discos' })
+      setModoDiscos('unificado')
       setDiscoAberto(d)
       setAbaDisco('projetos')
     },
     abaDisco,
     setAbaDisco,
+    modoDiscos,
+    setModoDiscos,
     prefsAbertas,
     setPrefsAbertas,
     criando,

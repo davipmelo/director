@@ -46,7 +46,7 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
   }
 
   return (
-    <section className="overflow-hidden rounded-lg border border-borda bg-painel">
+    <section className="flex-1 overflow-hidden rounded-lg border border-borda bg-painel">
       <div className="flex h-10 items-center gap-2 border-b border-borda bg-elevado/40 px-3.5">
         <h2 className="font-semibold">Onde está</h2>
         {problemas.length > 0 && (
@@ -109,15 +109,7 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                   {medindoAgora ? (
                     <span className="text-destaque">conferindo…</span>
                   ) : (
-                    <>
-                      {tamanhoLegivel(c.tamanho_bytes)}
-                      {c.qtd_arquivos !== null && (
-                        <>
-                          <span className="h-1 w-1 rounded-full bg-apagado" />
-                          <span title="Arquivos na pasta">{c.qtd_arquivos.toLocaleString('pt-BR')} itens</span>
-                        </>
-                      )}
-                    </>
+                    tamanhoLegivel(c.tamanho_bytes)
                   )}
                 </span>
               </div>
@@ -130,7 +122,7 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                     { id: 'arquivo', nome: 'Arquivo' }
                   ]}
                   aoMudar={(v) => v && salvar(c.id, { papel: v })}
-                  className="py-0.5 text-[12px]"
+                  className="h-[26px] text-[12px]"
                 />
                 <Seletor<EstadoCopia>
                   valor={c.estado}
@@ -139,14 +131,14 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                     { id: 'completo', nome: 'Completa' }
                   ]}
                   aoMudar={(v) => v && salvar(c.id, { estado: v })}
-                  className={`py-0.5 text-[12px] ${c.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
+                  className={`h-[26px] text-[12px] ${c.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
                 />
                 <button
                   role="checkbox"
                   aria-checked={c.parcial}
                   onClick={() => salvar(c.id, { parcial: !c.parcial })}
                   title="Marque se esta pasta tem só uma parte do projeto"
-                  className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] ${
+                  className={`flex h-[26px] items-center gap-1.5 rounded-md border px-2 text-[12px] ${
                     c.parcial ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : 'border-borda bg-painel text-suave hover:border-apagado'
                   }`}
                 >

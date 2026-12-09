@@ -125,3 +125,20 @@ export const IconeSeta = (p: Props) => (
     <path d="M3.5 2l3 3-3 3" />
   </svg>
 )
+export const IconeInicio = (p: Props) => (
+  <svg {...base} className={p.className}>
+    <path d="M2.5 7.2 8 2.8l5.5 4.4" />
+    <path d="M4 6v6.5a.5.5 0 0 0 .5.5h2.5v-3.5h2V13h2.5a.5.5 0 0 0 .5-.5V6" />
+  </svg>
+)
+export const IconeCopiar = (p: Props) => (
+  <svg {...base} width={12} height={12} className={p.className}>
+    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+    <path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+  </svg>
+)
+export const IconeOk = (p: Props) => (
+  <svg {...base} width={12} height={12} strokeWidth={2} className={p.className}>
+    <path d="M3 8.5 6.5 12 13 4.5" />
+  </svg>
+)
