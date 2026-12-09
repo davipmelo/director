@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 
 /** Manda ⌘Z / ⇧⌘Z para a janela (a interface decide o que desfazer). */
@@ -14,6 +14,7 @@ import {
   verificarAtualizacoes
 } from './updates'
 import { iniciarDiscos, pararDiscos } from './discos'
+import { negarPermissoes, protegerJanela, tratar } from './seguranca'
 
 let janela: BrowserWindow | null = null
 let bandeja: Tray | null = null
@@ -59,6 +60,8 @@ function criarJanela(): void {
       janela?.hide()
     }
   })
+
+  protegerJanela(janela.webContents)
 
   // Links externos abrem no navegador, nunca dentro do app.
   janela.webContents.setWindowOpenHandler(({ url }) => {
@@ -149,13 +152,13 @@ function criarMenu(): void {
 }
 
 function registrarIpc(): void {
-  ipcMain.handle('app:versao', () => app.getVersion())
-  ipcMain.handle('atualizacao:estado-atual', () => estadoAtual())
-  ipcMain.handle('atualizacao:verificar', () => verificarAtualizacoes(true))
-  ipcMain.handle('atualizacao:baixar', () => baixarAtualizacao())
-  ipcMain.handle('atualizacao:instalar', () => instalarAtualizacao())
-  ipcMain.handle('app:sair', () => app.quit())
-  ipcMain.handle('app:tema', (_e, modo: 'escuro' | 'claro' | 'sistema') => {
+  tratar('app:versao', () => app.getVersion())
+  tratar('atualizacao:estado-atual', () => estadoAtual())
+  tratar('atualizacao:verificar', () => verificarAtualizacoes(true))
+  tratar('atualizacao:baixar', () => baixarAtualizacao())
+  tratar('atualizacao:instalar', () => instalarAtualizacao())
+  tratar('app:sair', () => app.quit())
+  tratar('app:tema', (_e, modo: 'escuro' | 'claro' | 'sistema') => {
     nativeTheme.themeSource = modo === 'escuro' ? 'dark' : modo === 'claro' ? 'light' : 'system'
     for (const j of BrowserWindow.getAllWindows()) j.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#111214' : '#ffffff')
   })
@@ -189,6 +192,7 @@ app.whenReady().then(async () => {
   // No app instalado o ícone vem de build/icon.icns.
   if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(__dirname, '../../build/icon.png'))
   app.setAboutPanelOptions({ applicationName: 'Director', applicationVersion: app.getVersion() })
+  negarPermissoes()
   registrarIpc()
   iniciarDiscos()
   criarMenu()

@@ -15,6 +15,7 @@ import { Equipe } from './Equipe'
 import { useTema, type ModoTema } from './tema'
 import { useSincronizacao } from './sincronizacao'
 import type { Atualizacao } from './Atualizacao'
+import { AtivarDuasEtapas } from './duasEtapas'
 
 type Aba = 'geral' | 'conta' | 'equipe' | 'clientes' | 'tipos' | 'modelos' | 'discos'
 
@@ -193,7 +194,7 @@ function MinhaConta() {
   }
 
   async function trocarSenha() {
-    if (senha.length < 8) return setMsg({ tipo: 'erro', texto: 'A senha precisa ter pelo menos 8 caracteres.' })
+    if (senha.length < 10) return setMsg({ tipo: 'erro', texto: 'A senha precisa ter pelo menos 10 caracteres.' })
     if (senha !== senha2) return setMsg({ tipo: 'erro', texto: 'As duas senhas não são iguais.' })
     const { error } = await supabase.auth.updateUser({ password: senha })
     if (error) setMsg({ tipo: 'erro', texto: 'Não deu para trocar a senha. Tente outra.' })
@@ -232,9 +233,66 @@ function MinhaConta() {
           </Botao>
         </div>
         <p className="mt-2 text-[12px] text-apagado">
-          Se alguém esquecer a senha, um admin pode definir uma senha temporária na tela Equipe.
+          Use pelo menos 10 caracteres. Se um membro esquecer a senha, um admin pode definir uma senha temporária na
+          tela Equipe.
         </p>
       </Cartao>
+      <Cartao titulo="Verificação em duas etapas">
+        <DuasEtapas aoMudar={setMsg} />
+      </Cartao>
+    </>
+  )
+}
+
+/** Liga ou desliga a verificação em duas etapas da própria conta. */
+function DuasEtapas({ aoMudar }: { aoMudar: (m: { tipo: 'erro' | 'ok'; texto: string }) => void }) {
+  const { perfil, nivel, recarregarNivel } = useSessao()
+  const [ativando, setAtivando] = useState(false)
+  const ligada = nivel?.atual === 'aal2'
+  const ehAdmin = perfil?.papel === 'admin'
+
+  async function desligar() {
+    if (!confirm('Desligar a verificação em duas etapas? Sua conta fica protegida só pela senha.')) return
+    const { data } = await supabase.auth.mfa.listFactors()
+    for (const f of data?.all ?? []) {
+      const { error } = await supabase.auth.mfa.unenroll({ factorId: f.id })
+      if (error) return aoMudar({ tipo: 'erro', texto: 'Não deu para desligar. Tente de novo.' })
+    }
+    await supabase.auth.refreshSession()
+    await recarregarNivel()
+    aoMudar({ tipo: 'ok', texto: 'Verificação em duas etapas desligada.' })
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <span className={`h-2 w-2 rounded-full ${ligada ? 'bg-emerald-400' : 'bg-apagado'}`} />
+        <div className="min-w-0 flex-1">
+          {ligada ? 'Ligada: ao entrar, o Director pede um código do seu celular.' : 'Desligada: sua conta usa só a senha.'}
+        </div>
+        {ligada ? (
+          !ehAdmin && <Botao onClick={desligar}>Desligar</Botao>
+        ) : (
+          <Botao principal onClick={() => setAtivando(true)}>
+            Ligar
+          </Botao>
+        )}
+      </div>
+      <p className="mt-2 text-[12px] text-apagado">
+        {ehAdmin
+          ? 'Obrigatória para admins.'
+          : 'Recomendado: mesmo que alguém descubra a sua senha, não entra sem o seu celular.'}
+      </p>
+      {ativando && (
+        <Modal titulo="Ligar a verificação em duas etapas" aoFechar={() => setAtivando(false)}>
+          <AtivarDuasEtapas
+            aoConcluir={() => {
+              setAtivando(false)
+              aoMudar({ tipo: 'ok', texto: 'Verificação em duas etapas ligada.' })
+            }}
+          />
+        </Modal>
+      )}
     </>
   )
 }

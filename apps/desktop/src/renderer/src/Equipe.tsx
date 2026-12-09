@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { traduzirErro, type Convite, type Papel, type Profile } from '@director/core'
 import { supabase } from './supabase'
+import { copiar } from './menuContexto'
 import { useSessao } from './Sessao'
 import { Avatar, Botao, Campo, Mensagem, Modal, Secao, Selo, Seletor } from './ui'
 
@@ -13,11 +14,14 @@ export function Equipe() {
   const [erro, setErro] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [senhaPara, setSenhaPara] = useState<Profile | null>(null)
+  const [comDuasEtapas, setComDuasEtapas] = useState<Set<string>>(new Set())
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase.from('profiles').select('*').order('nome')
     if (error) setErro(traduzirErro(error.message))
     else setPessoas(data as Profile[])
+    const v = await supabase.rpc('pessoas_com_duas_etapas')
+    if (!v.error) setComDuasEtapas(new Set((v.data as string[]) ?? []))
     if (ehAdmin) {
       const r = await supabase.from('convites').select('*').is('usado_em', null).order('criado_em')
       if (!r.error) setConvites(r.data as Convite[])
@@ -47,7 +51,7 @@ export function Equipe() {
       {ehAdmin && <FormConvite aoConvidar={(email, papel) =>
         executar(
           () => supabase.from('convites').insert({ email, papel }),
-          `Convite registrado. Avise ${email} para abrir o Director e clicar em "Criar conta".`
+          `Convite registrado. Passe para ${email} o código que aparece em "Convites pendentes" (vale 7 dias).`
         )
       } />}
 
@@ -56,7 +60,7 @@ export function Equipe() {
 
       <Secao titulo="Equipe" detalhe={ativos.length}>
         {ativos.map((p) => (
-          <LinhaPessoa key={p.id} pessoa={p} souEu={p.id === perfil?.id} ehAdmin={ehAdmin}>
+          <LinhaPessoa key={p.id} pessoa={p} souEu={p.id === perfil?.id} ehAdmin={ehAdmin} duasEtapas={comDuasEtapas.has(p.id)}>
             <Botao
               onClick={() =>
                 executar(
@@ -67,7 +71,23 @@ export function Equipe() {
             >
               {p.papel === 'admin' ? 'Tornar membro' : 'Tornar admin'}
             </Botao>
-            <Botao onClick={() => setSenhaPara(p)}>Senha temporária</Botao>
+            {p.papel === 'membro' && <Botao onClick={() => setSenhaPara(p)}>Senha temporária</Botao>}
+            {comDuasEtapas.has(p.id) && (
+              <Botao
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Tirar a verificação em duas etapas de ${p.nome}? Use só se a pessoa perdeu o celular. ${
+                        p.papel === 'admin' ? 'Ela vai precisar ligar de novo para entrar.' : 'Ela pode ligar de novo em Ajustes.'
+                      }`
+                    )
+                  )
+                    executar(() => supabase.rpc('remover_duas_etapas', { pessoa: p.id }), `Verificação de ${p.nome} retirada.`)
+                }}
+              >
+                Tirar verificação
+              </Botao>
+            )}
             <Botao
               perigo
               onClick={() => {
@@ -88,8 +108,27 @@ export function Equipe() {
               <Avatar nome={c.email} />
               <div className="min-w-0 flex-1">
                 <div className="truncate">{c.email}</div>
-                <div className="text-[12px] text-apagado">Ainda não criou a conta</div>
+                <div className="text-[12px] text-apagado">
+                  {new Date(c.expira_em) > new Date()
+                    ? `Código vale até ${new Date(c.expira_em).toLocaleDateString('pt-BR')}`
+                    : 'Código vencido: gere um novo'}
+                </div>
               </div>
+              {new Date(c.expira_em) > new Date() && (
+                <button
+                  title="Copiar o código"
+                  onClick={() => {
+                    copiar(c.codigo)
+                    setOk(`Código de ${c.email} copiado. Mande para a pessoa por mensagem.`)
+                  }}
+                  className="rounded-md bg-elevado px-2 py-1 font-mono text-[13px] tracking-widest hover:bg-destaque/20"
+                >
+                  {c.codigo}
+                </button>
+              )}
+              <Botao onClick={() => executar(() => supabase.rpc('renovar_convite', { p_email: c.email }), 'Código novo gerado (vale 7 dias). O antigo deixou de valer.')}>
+                Novo código
+              </Botao>
               <Selo cor={c.papel === 'admin' ? 'destaque' : 'neutro'}>{c.papel}</Selo>
               <Botao
                 perigo
@@ -178,8 +217,8 @@ function FormConvite({ aoConvidar }: { aoConvidar: (email: string, papel: Papel)
         </Botao>
       </div>
       <p className="mt-2 text-[12px] text-apagado">
-        O Director não manda e-mail: depois de convidar, avise a pessoa para baixar o app e clicar em "Criar conta"
-        usando este mesmo e-mail.
+        O Director não manda e-mail: depois de convidar, passe para a pessoa o código que aparece em "Convites pendentes".
+        Ela baixa o app, clica em "Criar conta" e usa este e-mail e o código. O código vale 7 dias.
       </p>
     </form>
   )
@@ -189,11 +228,13 @@ function LinhaPessoa({
   pessoa,
   souEu,
   ehAdmin,
+  duasEtapas = false,
   children
 }: {
   pessoa: Profile
   souEu: boolean
   ehAdmin: boolean
+  duasEtapas?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -206,6 +247,11 @@ function LinhaPessoa({
         </div>
         <div className="truncate text-[12px] text-apagado">{pessoa.email}</div>
       </div>
+      {duasEtapas && (
+        <span title="Verificação em duas etapas ligada" className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-300">
+          2 etapas
+        </span>
+      )}
       <Selo cor={pessoa.papel === 'admin' ? 'destaque' : 'neutro'}>{pessoa.papel}</Selo>
       {ehAdmin && !souEu && <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">{children}</div>}
     </div>
@@ -228,16 +274,16 @@ function ModalSenha({
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          if (senha.length >= 8) aoDefinir(senha)
+          if (senha.length >= 10) aoDefinir(senha)
         }}
       >
         <p className="text-suave">
           Use quando a pessoa esquecer a senha. Ela entra com esta senha e depois troca em Ajustes › Minha conta.
         </p>
-        <Campo rotulo="Nova senha (mínimo 8 caracteres)" valor={senha} aoMudar={setSenha} autoFocus autoComplete="off" />
+        <Campo rotulo="Nova senha (mínimo 10 caracteres)" valor={senha} aoMudar={setSenha} autoFocus autoComplete="off" />
         <div className="flex justify-end gap-2">
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao tipo="submit" principal desabilitado={senha.length < 8}>
+          <Botao tipo="submit" principal desabilitado={senha.length < 10}>
             Definir senha
           </Botao>
         </div>

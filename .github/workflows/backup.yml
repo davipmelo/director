@@ -1,0 +1,85 @@
+# Backup diário do banco do Director (de graça, no GitHub).
+#
+# Todo dia às 3h (horário de Brasília) copia o banco do Supabase, tranca a cópia com a
+# chave pública que está em supabase/backup/chave-publica.pem e guarda por 30 dias em
+# "Actions → Backup do banco → (dia) → Artifacts".
+#
+# A cópia só abre com a chave PRIVADA, que NÃO está no GitHub (fica com o admin, fora
+# do computador de trabalho). Sem ela, o arquivo é inútil para quem baixar.
+# Para abrir um backup: scripts/abrir-backup.sh
+#
+# Precisa do segredo SUPABASE_DB_URL (Settings → Secrets and variables → Actions):
+# o endereço "Session pooler" do banco, em Supabase → Connect.
+
+name: Backup do banco
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Conferir o segredo
+        id: segredo
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::warning::Backup não configurado: falta o segredo SUPABASE_DB_URL."
+            echo "ok=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=sim" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Instalar o pg_dump
+        if: steps.segredo.outputs.ok == 'sim'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+
+      - name: Copiar e trancar o banco
+        if: steps.segredo.outputs.ok == 'sim'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          umask 077
+          PG=/usr/lib/postgresql/18/bin
+          DIA=$(date -u +%F)
+          T=$(mktemp -d)
+          mkdir -p saida
+
+          # Dados da produtora (projetos, clientes, discos, mural…)
+          "$PG/pg_dump" "$DB_URL" --schema=public --no-owner --no-privileges -Fc -f "$T/publico.dump"
+          # Contas da equipe (para restaurar os logins)
+          "$PG/pg_dump" "$DB_URL" --data-only --table=auth.users --table=auth.identities --table=auth.mfa_factors -Fc -f "$T/contas.dump"
+          tar -C "$T" -cf "$T/director.tar" publico.dump contas.dump
+
+          # Tranca: uma senha aleatória fecha o arquivo; a chave pública fecha a senha.
+          openssl rand -hex 32 > "$T/senha.txt"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$T/director.tar" -out "saida/director-$DIA.tar.enc" -pass "file:$T/senha.txt"
+          openssl pkeyutl -encrypt -pubin -inkey supabase/backup/chave-publica.pem \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            -in "$T/senha.txt" -out "saida/director-$DIA.senha.enc"
+          rm -rf "$T"
+          ls -l saida
+
+      - name: Guardar por 30 dias
+        if: steps.segredo.outputs.ok == 'sim'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backup-director
+          path: saida/
+          retention-days: 30
+          if-no-files-found: error
