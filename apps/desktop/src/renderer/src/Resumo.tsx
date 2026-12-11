@@ -1,7 +1,6 @@
 // Tela "Início": saudação e números do dia, o seu trabalho (Meu trabalho) e,
 // ao lado, prazos, comentários recentes e a situação dos backups.
 import type { ReactNode } from 'react'
-import { motion } from 'motion/react'
 import { LIMITE_LIVRE, STATUS_ATIVOS } from '@director/core'
 import { supabase } from './supabase'
 import { useConsulta, useEquipe } from './dados'
@@ -13,7 +12,6 @@ import { discoEsquecido, useAlertas } from './Alertas'
 import { TextoComMencoes } from './Mencoes'
 import { MeuTrabalho } from './MeuTrabalho'
 import { Avatar, SeloPrazo, quando, situacaoPrazo } from './ui'
-import { cascata } from './movimento'
 
 type Comentario = {
   id: string
@@ -36,14 +34,11 @@ export function Comigo() {
 
   return (
     <div className="@container">
-      <motion.div
-        variants={cascata.pai}
-        initial="initial"
-        animate="animate"
+      <div
         className="mx-auto flex max-w-6xl flex-col gap-8 p-8 @4xl:flex-row @4xl:items-start"
       >
         <div className="min-w-0 flex-1">
-          <motion.div variants={cascata.filho} className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-4">
+          <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-4">
             <div className="flex-1">
               <div className="text-[12px] text-apagado first-letter:uppercase">{hoje}</div>
               <h2 className="text-[22px] font-semibold tracking-tight">Olá, {perfil?.nome.split(' ')[0]}</h2>
@@ -58,15 +53,15 @@ export function Comigo() {
               />
               <Numero valor={prazos.length - atrasadas} rotulo="vencem em 7 dias" cor={prazos.length - atrasadas ? 'text-amber-300' : undefined} />
             </div>
-          </motion.div>
-          <motion.div variants={cascata.filho}>
+          </div>
+          <div>
             <MeuTrabalho aoAbrirProjeto={n.abrirProjeto} />
-          </motion.div>
+          </div>
         </div>
-        <motion.aside variants={cascata.filho} className="shrink-0 @4xl:sticky @4xl:top-8 @4xl:w-[340px]">
+        <aside className="shrink-0 @4xl:sticky @4xl:top-8 @4xl:w-[340px]">
           <Hoje />
-        </motion.aside>
-      </motion.div>
+        </aside>
+      </div>
     </div>
   )
 }
@@ -172,16 +167,14 @@ function Hoje() {
 
 function Numero({ valor, rotulo, cor, aoClicar }: { valor: number; rotulo: string; cor?: string; aoClicar?: () => void }) {
   return (
-    <motion.button
-      whileHover={aoClicar ? { y: -2 } : undefined}
-      whileTap={aoClicar ? { scale: 0.97 } : undefined}
+    <button
       onClick={aoClicar}
       disabled={!aoClicar}
       className="min-w-28 rounded-lg border border-borda bg-painel px-3 py-2 text-left enabled:hover:border-apagado/60"
     >
       <div className={`text-[20px] leading-tight font-semibold tabular-nums ${cor ?? ''}`}>{valor}</div>
       <div className="text-[11px] leading-tight text-apagado">{rotulo}</div>
-    </motion.button>
+    </button>
   )
 }
 

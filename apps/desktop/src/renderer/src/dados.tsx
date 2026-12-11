@@ -33,13 +33,37 @@ export function useTempoReal(tabelas: string[], aoMudar: () => void): void {
   }, [chave])
 }
 
-/** Executa uma consulta, recarrega quando as tabelas mudam e expõe o resultado. */
+type Consulta = () => PromiseLike<{ data: unknown; error: { message: string } | null }>
+
+// Memória das consultas: guarda o último resultado de cada uma (pela chave).
+// Assim, abrir de novo algo que já foi visto é instantâneo, como no Mail:
+// mostra o que está guardado e atualiza por trás, sem "Carregando…" piscando.
+const memoria = new Map<string, unknown>()
+const buscando = new Set<string>()
+
+/** Busca uma consulta antes de ela ser pedida (ex.: mouse em cima de um item da lista). */
+export function preCarregar(chave: string, consulta: Consulta): void {
+  if (memoria.has(chave) || buscando.has(chave)) return
+  buscando.add(chave)
+  Promise.resolve(consulta())
+    .then(({ data, error }) => {
+      if (!error && !memoria.has(chave)) memoria.set(chave, data)
+    })
+    .catch(() => {})
+    .finally(() => buscando.delete(chave))
+}
+
+/**
+ * Executa uma consulta, recarrega quando as tabelas mudam e expõe o resultado.
+ * Com `chaveMemoria`, começa pelo resultado guardado (se houver) e guarda o novo.
+ */
 export function useConsulta<T>(
-  consulta: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  consulta: Consulta,
   dependencias: unknown[],
-  tabelas: string[]
+  tabelas: string[],
+  chaveMemoria?: string
 ): { dados: T | null; erro: string | null; recarregar: () => void } {
-  const [dados, setDados] = useState<T | null>(null)
+  const [dados, setDados] = useState<T | null>(() => (chaveMemoria ? ((memoria.get(chaveMemoria) as T) ?? null) : null))
   const [erro, setErro] = useState<string | null>(null)
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -49,6 +73,7 @@ export function useConsulta<T>(
     else {
       setErro(null)
       setDados(data as T)
+      if (chaveMemoria) memoria.set(chaveMemoria, data)
     }
   }, dependencias)
 
@@ -65,6 +90,35 @@ export function useConsulta<T>(
   }, [recarregar, tabelas.join(',')])
 
   return { dados, erro, recarregar }
+}
+
+// ---------------------------------------------------------------------
+// Projeto aberto: as consultas ficam aqui para a lista poder adiantá-las
+// ---------------------------------------------------------------------
+export const consultaProjeto = (id: string): Consulta => () =>
+  supabase
+    .from('projetos')
+    .select('*, cliente:clientes(id,nome), etapas(*), entregas(*), referencias(*)')
+    .eq('id', id)
+    .single()
+
+export const consultaQtdComentarios = (id: string): Consulta => async () => {
+  const { count, error } = await supabase
+    .from('atividades')
+    .select('id', { count: 'exact', head: true })
+    .eq('projeto_id', id)
+    .eq('tipo', 'comentario')
+  return { data: count ?? 0, error }
+}
+
+export const consultaMural = (id: string): Consulta => () =>
+  supabase.from('atividades').select('*').eq('projeto_id', id).order('criado_em', { ascending: false }).limit(200)
+
+/** Busca um projeto antes de ele ser aberto, para abrir na hora. */
+export function preCarregarProjeto(id: string): void {
+  preCarregar(`projeto:${id}`, consultaProjeto(id))
+  preCarregar(`comentarios:${id}`, consultaQtdComentarios(id))
+  preCarregar(`mural:${id}`, consultaMural(id))
 }
 
 // ---------------------------------------------------------------------

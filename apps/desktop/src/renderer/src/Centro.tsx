@@ -3,8 +3,7 @@
 //   discos   → lista de discos à esquerda e o disco aberto à direita
 //   comigo   → tela Início: o seu trabalho e o resumo do dia (página própria)
 // Trocar de tela ou de item vira a página: a nova entra pela direita, a antiga sai pela esquerda.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { TITULOS_ATENCAO, TITULOS_FONTE, useNavegacao } from './navegacao'
 import type { Avisos } from './Filtros'
 import { useAlertas } from './Alertas'
@@ -14,7 +13,7 @@ import { Comigo } from './Resumo'
 import { TelaDiscos } from './PaginaDiscos'
 import { Botao, Mensagem, situacaoPrazo } from './ui'
 import { ProjetoAberto } from './Projeto'
-import { instantaneo, virarPagina } from './movimento'
+import { preCarregarProjeto } from './dados'
 
 /** Projetos de cada aviso, para o filtro "Aviso" da lista. */
 export function useAvisos(): Avisos {
@@ -39,24 +38,12 @@ type Tela = 'projetos' | 'comigo' | 'discos'
 /** Tem alguma janela (modal, preferências) aberta por cima? Aí as teclas são dela. */
 const temCamadaAberta = () => !!document.querySelector('[data-camada],[data-menu]')
 
-/** Segurando ↑ ↓: as páginas trocam sem animação até soltar a tecla. */
-function useCorrendo() {
-  const [correndo, setCorrendo] = useState(false)
-  useEffect(() => {
-    const solta = () => setCorrendo(false)
-    window.addEventListener('keyup', solta)
-    return () => window.removeEventListener('keyup', solta)
-  }, [])
-  return [correndo, setCorrendo] as const
-}
-
 export function Centro({ faixas }: { faixas?: ReactNode }) {
   const n = useNavegacao()
   const { projetos, erro, recarregar } = useProjetos()
   // Projeto recém-criado: espera ele chegar na lista para abrir (senão abriria o primeiro da lista).
   const [aguardando, setAguardando] = useState<string | null>(null)
   const avisos = useAvisos()
-  const [correndo, setCorrendo] = useCorrendo()
 
   const tela: Tela = n.fonte.t === 'comigo' ? 'comigo' : n.fonte.t === 'discos' ? 'discos' : 'projetos'
 
@@ -93,8 +80,15 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
     return () => clearTimeout(t)
   }, [aguardando])
 
+  // Adianta o projeto de cima e o de baixo na lista, para ↑ ↓ abrirem na hora.
+  useEffect(() => {
+    const v = lista.visiveis
+    const i = v.findIndex((p) => p.id === n.projetoId)
+    if (i === -1) return
+    for (const vizinho of [v[i - 1], v[i + 1]]) if (vizinho) preCarregarProjeto(vizinho.id)
+  }, [lista.visiveis, n.projetoId])
+
   // Atalhos: ⌘N novo projeto; ↑ ↓ pulam de projeto na lista; ESC volta para a página anterior.
-  const ultimaTecla = useRef(0)
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (n.prefsAbertas || n.criando || temCamadaAberta()) return
@@ -114,10 +108,6 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
         const v = lista.visiveis
         if (!v.length) return
         e.preventDefault()
-        // Tecla segurada (ou apertada muito rápido): troca sem animação.
-        const agora = performance.now()
-        if (e.repeat || agora - ultimaTecla.current < 120) setCorrendo(true)
-        ultimaTecla.current = agora
         const i = v.findIndex((p) => p.id === n.projetoId)
         const prox = e.key === 'ArrowDown' ? Math.min(v.length - 1, i + 1) : Math.max(0, i === -1 ? 0 : i - 1)
         n.abrir(v[prox].id)
@@ -125,9 +115,8 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
-  }, [lista.visiveis, n, tela, setCorrendo])
+  }, [lista.visiveis, n, tela])
 
-  const pagina = correndo ? instantaneo : virarPagina
   const contagem =
     tela === 'projetos' && projetos ? `${lista.filtrada.length} ${lista.filtrada.length === 1 ? 'projeto' : 'projetos'}` : null
 
@@ -147,11 +136,7 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
             {TITULOS_FONTE[n.voltarPara.t]}
           </button>
         )}
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.h1 key={n.fonte.t} {...virarPagina} className="min-w-0 truncate text-[15px] font-semibold">
-            {TITULOS_FONTE[n.fonte.t]}
-          </motion.h1>
-        </AnimatePresence>
+        <h1 className="min-w-0 truncate text-[15px] font-semibold">{TITULOS_FONTE[n.fonte.t]}</h1>
         {contagem && <span className="shrink-0 text-[12px] text-apagado tabular-nums">{contagem}</span>}
         {tela === 'projetos' && n.filtros.aviso && (
           <span className="nao-arrastavel flex shrink-0 items-center gap-1 rounded-full bg-destaque/15 py-0.5 pr-1 pl-2.5 text-[12px] text-destaque">
@@ -181,38 +166,34 @@ export function Centro({ faixas }: { faixas?: ReactNode }) {
         </div>
       )}
 
-      {/* Conteúdo */}
+      {/* Conteúdo: troca na hora, como no Finder e no Mail (sem animação entre telas). */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <AnimatePresence mode="popLayout" initial={false}>
-          {tela === 'projetos' ? (
-            <motion.div key="projetos" {...virarPagina} className="absolute inset-0 flex">
+        {tela === 'projetos' ? (
+            <div key="projetos" className="absolute inset-0 flex">
               <ListaProjetos estado={lista} projetosDaFonte={daFonte} selecionado={n.projetoId} aoSelecionar={n.abrir} />
               <div className="relative min-w-0 flex-1 overflow-hidden">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {n.projetoId && idsNaLista.has(n.projetoId) ? (
-                    <motion.div key={n.projetoId} {...pagina} className="absolute inset-0">
-                      <ProjetoAberto id={n.projetoId} aoFechar={() => n.abrir('')} />
-                    </motion.div>
-                  ) : (
-                    projetos && (
-                      <motion.div key="vazio" {...pagina} className="absolute inset-0 flex items-center justify-center p-12 text-center text-suave">
-                        {daFonte.length ? 'Nenhum projeto com essa busca ou esses filtros.' : 'Nenhum projeto aqui.'}
-                      </motion.div>
-                    )
-                  )}
-                </AnimatePresence>
+                {n.projetoId && idsNaLista.has(n.projetoId) ? (
+                  <div key={n.projetoId} className="absolute inset-0">
+                    <ProjetoAberto id={n.projetoId} aoFechar={() => n.abrir('')} />
+                  </div>
+                ) : (
+                  projetos && (
+                    <div key="vazio" className="absolute inset-0 flex items-center justify-center p-12 text-center text-suave">
+                      {daFonte.length ? 'Nenhum projeto com essa busca ou esses filtros.' : 'Nenhum projeto aqui.'}
+                    </div>
+                  )
+                )}
               </div>
-            </motion.div>
+            </div>
           ) : tela === 'discos' ? (
-            <motion.div key="discos" {...virarPagina} className="absolute inset-0">
+            <div key="discos" className="absolute inset-0">
               <TelaDiscos />
-            </motion.div>
+            </div>
           ) : (
-            <motion.div key="comigo" {...virarPagina} className="absolute inset-0 overflow-y-auto">
+            <div key="comigo" className="absolute inset-0 overflow-y-auto">
               <Comigo />
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
       </div>
 
       {n.criando && (

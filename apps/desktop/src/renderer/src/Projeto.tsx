@@ -18,7 +18,7 @@ import {
   type StatusProjeto
 } from '@director/core'
 import { supabase } from './supabase'
-import { escrever, useConsulta, useEquipe } from './dados'
+import { consultaMural, consultaProjeto, consultaQtdComentarios, escrever, useConsulta, useEquipe } from './dados'
 import { useSessao } from './Sessao'
 import { Avatar, Botao, Mensagem, Secao, SeloPrazo, Seletor, corPrazo, classeStatus } from './ui'
 import { classeInput } from './Projetos'
@@ -48,28 +48,20 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
   const h = useHistorico()
   const [erro, setErro] = useState<string | null>(null)
 
+  // Começa pelo que já está na memória (aberto antes ou adiantado pela lista) e atualiza por trás.
   const { dados: p, erro: erroCarga, recarregar } = useConsulta<ProjetoCompleto>(
-    () =>
-      supabase
-        .from('projetos')
-        .select('*, cliente:clientes(id,nome), etapas(*), entregas(*), referencias(*)')
-        .eq('id', id)
-        .single(),
+    consultaProjeto(id),
     [id],
-    ['projetos', 'etapas', 'entregas', 'referencias', 'clientes']
+    ['projetos', 'etapas', 'entregas', 'referencias', 'clientes'],
+    `projeto:${id}`
   )
-  const { dados: qtdComentarios } = useConsulta<number>(
-    async () => {
-      const { count, error } = await supabase
-        .from('atividades')
-        .select('id', { count: 'exact', head: true })
-        .eq('projeto_id', id)
-        .eq('tipo', 'comentario')
-      return { data: count ?? 0, error }
-    },
-    [id],
-    ['atividades']
-  )
+  const { dados: qtdComentarios } = useConsulta<number>(consultaQtdComentarios(id), [id], ['atividades'], `comentarios:${id}`)
+  // Só avisa "Carregando…" se a internet estiver lenta de verdade (senão é só um piscar).
+  const [demorando, setDemorando] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setDemorando(true), 500)
+    return () => window.clearTimeout(t)
+  }, [])
 
   // Depois de qualquer escrita, recarrega na hora (sem esperar o aviso do tempo real).
   const aposEscrever = (falha: string | null) => {
@@ -87,7 +79,7 @@ export function ProjetoAberto({ id, aoFechar }: { id: string; aoFechar: () => vo
         <Mensagem tipo="erro">{erroCarga}</Mensagem>
       </div>
     )
-  if (!p) return <div className="p-5 text-apagado">Carregando…</div>
+  if (!p) return demorando ? <div className="p-5 text-apagado">Carregando…</div> : null
 
   const etapas = [...p.etapas].sort((a, b) => a.ordem - b.ordem)
   const entregas = [...p.entregas].sort((a, b) => a.ordem - b.ordem)
@@ -724,12 +716,7 @@ function Mural({ projetoId }: { projetoId: string }) {
   const { porId, pessoas } = useEquipe()
   const [texto, setTexto] = useState('')
   const [erro, setErro] = useState<string | null>(null)
-  const { dados } = useConsulta<Atividade[]>(
-    () =>
-      supabase.from('atividades').select('*').eq('projeto_id', projetoId).order('criado_em', { ascending: false }).limit(200),
-    [projetoId],
-    ['atividades']
-  )
+  const { dados } = useConsulta<Atividade[]>(consultaMural(projetoId), [projetoId], ['atividades'], `mural:${projetoId}`)
 
   async function comentar(ev: FormEvent) {
     ev.preventDefault()

@@ -15,7 +15,7 @@ import { discoEsquecido, useAlertas } from './Alertas'
 import { descrever, useHistorico } from './historico'
 import { CampoTexto, ModalRegistrar, PastasDoDisco, StatusMedicao } from './Discos'
 import { Alerta, AlertaLista, BARRA_STATUS, BarraEspaco, Botao, Mensagem, PilulaTipo, Seletor, quando } from './ui'
-import { MOLA, troca, virarPagina } from './movimento'
+import { aparece, secao } from './movimento'
 import { ColunaAjustavel } from './ListaProjetos'
 
 const ehMac = () => window.director.plataforma === 'darwin'
@@ -104,8 +104,7 @@ function TelaUnificada() {
     <>
       <ListaDiscos />
       <div className="relative min-w-0 flex-1 overflow-hidden">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={chave} {...virarPagina} className="absolute inset-0 overflow-y-auto">
+        <div key={chave} className="absolute inset-0 overflow-y-auto">
             {existe && aberto?.t === 'disco' ? (
               <PaginaDisco id={aberto.id} />
             ) : existe && aberto?.t === 'volume' ? (
@@ -115,8 +114,7 @@ function TelaUnificada() {
                 Nenhum disco registrado ainda. Conecte um HD ou SSD da produtora num Mac com o Director aberto.
               </div>
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
     </>
   )
@@ -283,9 +281,7 @@ function GrupoLista({ titulo, qtd, children }: { titulo: string; qtd: number; ch
       <AnimatePresence initial={false}>
         {!fechado && (
           <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1, transition: MOLA.suave }}
-            exit={{ height: 0, opacity: 0, transition: { duration: 0.15 } }}
+            {...secao}
             className="overflow-hidden"
           >
             {children}
@@ -315,7 +311,7 @@ function ItemLista({
       onContextMenu={aoMenu}
       className={`relative mx-1.5 block w-[calc(100%-12px)] rounded-md px-2.5 py-2 text-left transition-colors ${ativo ? '' : 'hover:bg-elevado/50'} ${apagado ? 'opacity-55' : ''}`}
     >
-      {ativo && <motion.span layoutId="disco-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-destaque/15" />}
+      {ativo && <span className="absolute inset-0 rounded-md bg-destaque/15" />}
       <div className="relative">{children}</div>
     </button>
   )
@@ -417,7 +413,7 @@ function PaginaDisco({ id }: { id: string }) {
         {/* Erros ao salvar */}
         <AnimatePresence initial={false}>
           {erro && (
-            <motion.div key="erro" {...troca} className="mb-4">
+            <motion.div key="erro" {...aparece} className="mb-4">
               <Mensagem tipo="erro">{erro}</Mensagem>
             </motion.div>
           )}
@@ -434,8 +430,7 @@ function PaginaDisco({ id }: { id: string }) {
                 ['pastas', 'Pastas sem vínculo', volume ? naoVinculadas : undefined]
               ]}
             />
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={n.abaDisco} {...troca}>
+            <div key={n.abaDisco}>
                 {n.abaDisco === 'projetos' ? (
                   <TabelaCopias linhas={copias} aoAbrir={n.abrirProjeto} />
                 ) : volume ? (
@@ -447,8 +442,7 @@ function PaginaDisco({ id }: { id: string }) {
                     {ehMac() ? 'Conecte o disco neste Mac para ver e vincular as pastas dele.' : 'As pastas só aparecem num Mac com o disco conectado.'}
                   </div>
                 )}
-              </motion.div>
-            </AnimatePresence>
+            </div>
           </div>
 
           {/* Informações */}
@@ -549,10 +543,8 @@ function TabelaCopias({
         <span className="text-right">Conferido</span>
       </div>
       {linhas.map(({ c, p }, i) => (
-        <motion.button
+        <button
           key={c.id}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0, transition: { ...MOLA.suave, delay: Math.min(i, 12) * 0.02 } }}
           onClick={() => p && aoAbrir(p.id)}
           onContextMenu={(e) => {
             const v = s.volumeDoDisco(c.disco_id)
@@ -586,7 +578,7 @@ function TabelaCopias({
             {c.qtd_arquivos !== null && <span className="block text-[11px] text-apagado">{c.qtd_arquivos.toLocaleString('pt-BR')} arquivos</span>}
           </span>
           <span className={`text-right text-[12px] ${c.verificado_em ? 'text-suave' : 'text-apagado'}`}>{quando(c.verificado_em)}</span>
-        </motion.button>
+        </button>
       ))}
     </div>
   )
@@ -644,16 +636,14 @@ function PaginaVolume({ caminho }: { caminho: string }) {
 // =====================================================================
 function Numero({ valor, rotulo, cor, aoClicar }: { valor: ReactNode; rotulo: string; cor?: string; aoClicar?: () => void }) {
   return (
-    <motion.button
-      whileHover={aoClicar ? { y: -2 } : undefined}
-      whileTap={aoClicar ? { scale: 0.97 } : undefined}
+    <button
       onClick={aoClicar}
       disabled={!aoClicar}
       className="rounded-xl border border-borda bg-painel px-4 py-3 text-left enabled:hover:border-apagado/60"
     >
       <div className={`text-[20px] leading-tight font-semibold tabular-nums ${cor ?? ''}`}>{valor}</div>
       <div className="mt-0.5 text-[11px] leading-tight text-apagado">{rotulo}</div>
-    </motion.button>
+    </button>
   )
 }
 
@@ -679,7 +669,7 @@ function Abas<T extends string>({
           onClick={() => aoMudar(id)}
           className={`relative rounded-md px-3 py-1 whitespace-nowrap transition-colors ${valor === id ? 'text-texto' : 'text-apagado hover:text-texto'}`}
         >
-          {valor === id && <motion.span layoutId="abas-disco" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-elevado" />}
+          {valor === id && <span className="absolute inset-0 rounded-md bg-elevado" />}
           <span className="relative">
             {nome}
             {qtd !== undefined && <span className="ml-1.5 text-apagado tabular-nums">{qtd}</span>}

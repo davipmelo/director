@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { MOLA } from './movimento'
+import { menu as animMenu } from './movimento'
 
 /** Opção comum (clicável). */
 type Opcao = {
@@ -99,9 +99,7 @@ export function ProvedorMenuContexto({ children }: { children: ReactNode }) {
             <motion.div
               ref={caixa}
               data-menu
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1, transition: MOLA.rapida }}
-              exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              {...animMenu}
               style={{ position: 'fixed', left: pos?.x ?? menu.x, top: pos?.y ?? menu.y, transformOrigin: 'top left', visibility: pos ? 'visible' : 'hidden' }}
               className="z-[80] min-w-[180px] rounded-lg border border-borda bg-elevado py-1 text-[13px] shadow-2xl ring-1 ring-black/20"
               onContextMenu={(e) => e.preventDefault()}
