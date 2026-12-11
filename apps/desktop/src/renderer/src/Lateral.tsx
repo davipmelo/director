@@ -1,7 +1,6 @@
 // Barra da esquerda: por onde navegar (com a contagem ao lado) e, ocupando o resto,
 // um resumo do dia que se atualiza sozinho. Cada linha do resumo leva ao lugar certo.
 import { useEffect, useState, type ReactNode } from 'react'
-import { motion } from 'motion/react'
 import { STATUS_ATIVOS, dataLocal, diasAte, tamanhoLegivel } from '@director/core'
 import { useSessao } from './Sessao'
 import { useSincronizacao } from './sincronizacao'
@@ -11,7 +10,6 @@ import { useAlertas } from './Alertas'
 import { useMencoes } from './Mencoes'
 import { Avatar, BarraEspaco, PilulaTipo, SeloPrazo, quando } from './ui'
 import { useEquipe } from './dados'
-import { MOLA } from './movimento'
 import { IconeDiscos, IconeEngrenagem, IconeInicio, IconeTodos } from './icones'
 
 export function Lateral() {
@@ -78,15 +76,13 @@ export function Lateral() {
         <button onClick={sair} className="text-[12px] text-apagado opacity-0 transition-opacity group-hover:opacity-100 hover:text-texto">
           Sair
         </button>
-        <motion.button
-          whileHover={{ rotate: 45 }}
-          transition={MOLA.rapida}
+        <button
           onClick={() => n.setPrefsAbertas(true)}
           title={`Preferências (${tecla},)`}
           className="rounded-md p-1 text-apagado hover:bg-elevado hover:text-texto"
         >
           <IconeEngrenagem />
-        </motion.button>
+        </button>
       </div>
     </aside>
   )
@@ -101,7 +97,7 @@ export function Lateral() {
         }`}
       >
         {/* O fundo do item escolhido desliza de um item para o outro, como no Finder. */}
-        {ativo && <motion.span layoutId="lateral-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-elevado" />}
+        {ativo && <span className="absolute inset-0 rounded-md bg-elevado" />}
         <span className={`relative shrink-0 ${ativo ? 'text-texto' : 'text-apagado'}`}>{icone}</span>
         <span className="relative min-w-0 flex-1 truncate">{nome}</span>
         <span className="relative flex items-center gap-2">

@@ -4,9 +4,7 @@ import type { Cliente, Modelo } from '@director/core'
 import { supabase } from './supabase'
 import { escrever, useConsulta } from './dados'
 import { useSessao } from './Sessao'
-import { motion } from 'motion/react'
 import { Botao, Camada, Campo, Mensagem, Modal, Seletor } from './ui'
-import { MOLA, troca } from './movimento'
 import { classeInput } from './Projetos'
 import { useHistorico } from './historico'
 import { EditorTipos } from './Tipos'
@@ -48,7 +46,7 @@ export function Preferencias({ aoFechar, atualizacao }: { aoFechar: () => void; 
               onClick={() => setAba(a.id)}
               className={`relative rounded-md px-2.5 py-1.5 text-left ${aba === a.id ? 'text-texto' : 'text-suave hover:bg-elevado/60 hover:text-texto'}`}
             >
-              {aba === a.id && <motion.span layoutId="prefs-aba" className="absolute inset-0 rounded-md bg-elevado" transition={MOLA.rapida} />}
+              {aba === a.id && <span className="absolute inset-0 rounded-md bg-elevado" />}
               <span className="relative">{a.nome}</span>
             </button>
           ))}
@@ -58,7 +56,7 @@ export function Preferencias({ aoFechar, atualizacao }: { aoFechar: () => void; 
           </button>
         </nav>
         <div className="min-w-0 flex-1 overflow-auto">
-          <motion.div key={aba} {...troca} className="mx-auto max-w-3xl p-8">
+          <div key={aba} className="mx-auto max-w-3xl p-8">
             {aba === 'conta' && <MinhaConta />}
             {aba === 'geral' && <Geral atualizacao={atualizacao} />}
             {aba === 'equipe' && <Equipe />}
@@ -71,7 +69,7 @@ export function Preferencias({ aoFechar, atualizacao }: { aoFechar: () => void; 
             )}
             {aba === 'modelos' && <Modelos />}
             {aba === 'discos' && <DiscosIgnorados />}
-          </motion.div>
+          </div>
         </div>
       </>
     </Camada>

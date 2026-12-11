@@ -4,13 +4,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { STATUS_PROJETO, dataLocal, type StatusProjeto } from '@director/core'
-import { escrever, useEquipe } from './dados'
+import { escrever, preCarregarProjeto, useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import { useProjetos, type ProjetoLista } from './Projetos'
 import { BotaoFiltros, passaNosFiltros, type Avisos } from './Filtros'
 import { useNavegacao } from './navegacao'
 import { Avatar, BARRA_STATUS, COR_STATUS, PilulaTipo, SeloPrazo, Seletor } from './ui'
-import { MOLA } from './movimento'
+import { secao } from './movimento'
 import { useMenuContexto } from './menuContexto'
 import { useHistorico } from './historico'
 import { useSessao } from './Sessao'
@@ -247,9 +247,7 @@ export function ListaProjetos({
                       <AnimatePresence initial={false}>
                         {aberto && (
                           <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1, transition: MOLA.suave }}
-                            exit={{ height: 0, opacity: 0, transition: { duration: 0.15 } }}
+                            {...secao}
                             className="overflow-hidden"
                           >
                             {g.itens.map((p) => (
@@ -322,11 +320,12 @@ function Item({
   return (
     <button
       data-item={p.id}
+      onMouseEnter={() => preCarregarProjeto(p.id)}
       onClick={aoClicar}
       onContextMenu={menu}
       className={`relative mx-1.5 block w-[calc(100%-12px)] rounded-md py-2 pr-2.5 pl-4 text-left transition-colors ${sel ? '' : 'hover:bg-elevado/50'}`}
     >
-      {sel && <motion.span layoutId="lista-ativo" transition={MOLA.rapida} className="absolute inset-0 rounded-md bg-destaque/15" />}
+      {sel && <span className="absolute inset-0 rounded-md bg-destaque/15" />}
       <span className={`absolute top-2 bottom-2 left-1.5 w-[3px] rounded-full ${BARRA_STATUS[p.status]}`} />
       <div className="relative flex items-center gap-2">
         <span className={`min-w-0 flex-1 truncate ${sel ? 'font-medium text-texto' : 'text-texto/90'}`} title={p.nome}>

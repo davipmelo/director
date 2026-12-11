@@ -1,84 +1,68 @@
-// Animações do app num lugar só, inspiradas no macOS: molas curtas, slides e fades.
+// Animações do app num lugar só, no jeito dos apps de Mac da Apple (Finder, Mail, Notas).
 // Mude aqui para ajustar o "jeito" de todas as animações de uma vez.
+//
+// As regras (desde a 0.3.1):
+// 1. Resposta imediata. Clicar num item, numa aba ou na barra da esquerda troca o
+//    conteúdo NA HORA. Nada de esperar animação, e nada de duas telas meio
+//    transparentes ao mesmo tempo (era isso que parecia "piscar").
+// 2. Movimento só quando explica algo. Seções que abrem e fecham esticam (mostram de
+//    onde o conteúdo vem). Janelas e popovers surgem a partir de onde foram chamados.
+// 3. Molas sem quique (como o ".smooth" e o ".snappy" da Apple): começam rápido e
+//    assentam suave. Sempre podem ser interrompidas no meio.
+// 4. Sair é mais rápido que entrar. Menus abrem na hora e somem com um fade curto.
+// 5. Com "Reduzir movimento" ligado nos Ajustes do Mac, só ficam os fades.
 import { MotionConfig, type Transition } from 'motion/react'
 import type { ReactNode } from 'react'
 
-/** Molas: rápida (cliques, botões), suave (painéis, páginas), macia (cartões trocando de lugar). */
+/**
+ * Molas sem quique, definidas por quanto tempo parecem durar (como na Apple):
+ * rápida (menus, popovers, indicadores), suave (janelas, seções), macia (barras de progresso).
+ */
 export const MOLA = {
-  rapida: { type: 'spring', stiffness: 520, damping: 38, mass: 0.8 },
-  suave: { type: 'spring', stiffness: 340, damping: 34, mass: 0.9 },
-  macia: { type: 'spring', stiffness: 260, damping: 30, mass: 1 }
+  rapida: { type: 'spring', visualDuration: 0.2, bounce: 0 },
+  suave: { type: 'spring', visualDuration: 0.3, bounce: 0 },
+  macia: { type: 'spring', visualDuration: 0.5, bounce: 0 }
 } satisfies Record<string, Transition>
 
-const CURVA: [number, number, number, number] = [0.25, 0.1, 0.25, 1]
-export const FADE: Transition = { duration: 0.16, ease: CURVA }
+const CURVA_SAIDA: [number, number, number, number] = [0.4, 0, 1, 1]
+/** Fade curto, para o que aparece por cima (fundo escuro das janelas, dicas). */
+export const FADE: Transition = { duration: 0.15, ease: 'easeOut' as const }
+/** Saída: sempre mais curta que a entrada. */
+const SAIDA: Transition = { duration: 0.12, ease: CURVA_SAIDA }
 
-/** Entra/sai com fade e um leve deslize para cima (troca de tela pela barra da esquerda). */
-export const trocaTela = {
-  initial: { opacity: 0, y: 6 },
-  animate: { opacity: 1, y: 0, transition: MOLA.suave },
-  exit: { opacity: 0, transition: { duration: 0.1 } }
+/** Algo que aparece no meio do conteúdo (ex.: uma mensagem de erro). Só fade. */
+export const aparece = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: FADE },
+  exit: { opacity: 0, transition: SAIDA }
 }
 
-/** Página que abre deslizando da direita (projeto, disco). */
-export const vemDaDireita = {
-  initial: { opacity: 0, x: 56 },
-  animate: { opacity: 1, x: 0, transition: MOLA.suave },
-  exit: { opacity: 0, x: 40, transition: { duration: 0.14 } }
+/** Menus (botão direito, listas de opções): abrem na hora e somem com um fade curto, como no Mac. */
+export const menu = {
+  initial: false as const,
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: { duration: 0.15, ease: 'easeOut' as const } }
 }
 
-/**
- * Página virando: a nova entra pela direita e a antiga sai pela esquerda.
- * Deslize curto e rápido, para não cansar quando se pula de item em item.
- */
-export const virarPagina = {
-  initial: { opacity: 0, x: 40 },
-  animate: { opacity: 1, x: 0, transition: MOLA.suave },
-  exit: { opacity: 0, x: -40, transition: { duration: 0.12, ease: [0.4, 0, 1, 1] as [number, number, number, number] } }
-}
-
-/** Sem animação (ex.: segurando ↑ ↓ para correr a lista). */
-export const instantaneo = {
-  initial: { opacity: 1, x: 0 },
-  animate: { opacity: 1, x: 0, transition: { duration: 0 } },
-  exit: { opacity: 0, transition: { duration: 0 } }
-}
-
-/** Coluna estreita que aparece pela esquerda quando uma página abre. */
-export const vemDaEsquerda = {
-  initial: { opacity: 0, x: -24 },
-  animate: { opacity: 1, x: 0, transition: MOLA.suave },
-  exit: { opacity: 0, x: -24, transition: { duration: 0.12 } }
-}
-
-/** Quadro/visão geral saindo quando uma página abre por cima. */
-export const recua = {
-  initial: { opacity: 0, scale: 0.985 },
-  animate: { opacity: 1, scale: 1, transition: MOLA.suave },
-  exit: { opacity: 0, scale: 0.985, transition: { duration: 0.12 } }
-}
-
-/** Troca rápida de conteúdo (ex.: pular de um projeto para outro). */
-export const troca = {
-  initial: { opacity: 0, y: 4 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.18, ease: CURVA } },
-  exit: { opacity: 0, transition: { duration: 0.08 } }
-}
-
-/** Menus e popovers: crescem um pouco a partir do botão. */
+/** Popovers (ex.: Filtros): surgem do botão que os abriu, crescendo bem pouco. */
 export const popover = {
-  initial: { opacity: 0, scale: 0.96, y: -4 },
-  animate: { opacity: 1, scale: 1, y: 0, transition: MOLA.rapida },
-  exit: { opacity: 0, scale: 0.97, transition: { duration: 0.1 } }
+  initial: { opacity: 0, scale: 0.97 },
+  animate: { opacity: 1, scale: 1, transition: MOLA.rapida },
+  exit: { opacity: 0, transition: SAIDA }
 }
 
-/** Listas que aparecem em cascata (cada item um pouquinho depois do outro). */
-export const cascata = {
-  pai: { animate: { transition: { staggerChildren: 0.025 } } },
-  filho: {
-    initial: { opacity: 0, y: 8 },
-    animate: { opacity: 1, y: 0, transition: MOLA.suave }
-  }
+/** Janelas por cima (Preferências, confirmações): surgem no centro, crescendo bem pouco. */
+export const janela = {
+  initial: { opacity: 0, scale: 0.97 },
+  animate: { opacity: 1, scale: 1, transition: MOLA.suave },
+  exit: { opacity: 0, scale: 0.98, transition: SAIDA }
+}
+
+/** Conteúdo de uma seção que abre e fecha: estica e encolhe, sem quique. */
+export const secao = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: 'auto', opacity: 1, transition: { height: MOLA.suave, opacity: { duration: 0.2, delay: 0.05 } } },
+  exit: { height: 0, opacity: 0, transition: { height: { ...MOLA.suave, visualDuration: 0.22 }, opacity: { duration: 0.1 } } }
 }
 
 /**

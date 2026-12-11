@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { FADE, MOLA } from './movimento'
+import { FADE, janela, menu, MOLA, secao } from './movimento'
 import { dataLocal, diasAte, textoPrazo, type StatusEntrega, type StatusEtapa, type StatusProjeto } from '@director/core'
 
 export function Botao({
@@ -224,10 +224,7 @@ export function Secao({
         {aberta && (
           <motion.div
             key="conteudo"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={MOLA.suave}
+            {...secao}
             className="overflow-hidden"
           >
             <div className="divide-y divide-borda/70">{children}</div>
@@ -305,9 +302,7 @@ export function Camada({
           onMouseDown={fechar}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0, transition: MOLA.rapida }}
-            exit={{ opacity: 0, scale: 0.97, y: 6, transition: { duration: 0.12 } }}
+            {...janela}
             className={painel}
             onMouseDown={(e) => e.stopPropagation()}
           >
@@ -535,9 +530,7 @@ export function MenuFlutuante({
         <motion.div
           ref={caixa}
           data-menu
-          initial={{ opacity: 0, scale: 0.97, y: pos.cima ? 4 : -4 }}
-          animate={{ opacity: 1, scale: 1, y: 0, transition: MOLA.rapida }}
-          exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
+          {...menu}
           style={{
             position: 'fixed',
             left: pos.x,
@@ -580,9 +573,8 @@ export function Dica({ texto, children, className = '' }: { texto: ReactNode; ch
         <AnimatePresence>
           {pos && (
             <motion.div
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0, transition: MOLA.rapida }}
-              exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              initial={false}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
               style={{ position: 'fixed', left: Math.max(130, Math.min(pos.x, window.innerWidth - 130)), bottom: window.innerHeight - pos.y + 6, translateX: '-50%' }}
               className="pointer-events-none z-[80] max-w-64 rounded-md border border-borda bg-elevado px-2.5 py-1.5 text-[12px] leading-snug text-texto shadow-xl"
             >
