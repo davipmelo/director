@@ -71,3 +71,4 @@ export type EstadoAtualizacao =
 export * from './supabase'
 export * from './projetos'
 export * from './discos'
+export * from './sugestoes'

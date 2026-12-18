@@ -235,6 +235,8 @@ Os discos têm centenas de pastas de anos anteriores. Sem elas, o Director não 
 - Cada importação é um lote que **pode ser desfeito**.
 - Vincular grava o `.director.json` em cada pasta importada (mesma regra de 7.3), por isso a confirmação é explícita.
 - **Quando:** só depois que a equipe estiver usando o app para os jobs novos por algumas semanas (fim da fase 3 ou fase 4), não no primeiro dia.
+- **Atenção (18/12/2026):** com os projetos do Monday já no banco, ao ligar pastas o certo é primeiro procurar o projeto existente; acervo só para pastas que não têm projeto, senão o mesmo job vira dois.
+- **Próximo (0.4.0): "Vincular em lote".** Para cada disco conectado, em **qualquer** conexão (não só na primeira), o app lista as pastas sem vínculo e sugere o projeto mais provável (data no nome, cliente, palavras do nome e a nota do Monday sobre o disco), com grau de certeza. Nada é gravado sem a pessoa marcar e confirmar.
 
 ### 7.7 Padrão de nome de pasta (decidido)
 
@@ -322,7 +324,9 @@ Telas imaginadas para a v1:
 - Status do projeto semi-automático (o app sugere a mudança).
 - Avaliações/qualidade das etapas.
 - Checksum completo das cópias.
-- Financeiro, integração com Monday (decisão: **não migrar nada**, começar do zero).
+- Financeiro e integração contínua com o Monday.
+
+> **Mudança de decisão (18/12/2026):** os projetos do Monday **foram migrados uma vez** para o banco oficial (185 projetos: planejamento, produção, pós e arquivados, com etapas, entregas, escopo e comentários). Os discos **não** foram migrados: cada pasta é ligada ao projeto conectando o disco. O que o Monday dizia sobre SSD/HD ficou como nota no mural de cada projeto, como pista. Os dados e o script da importação ficam fora do repositório.
 
 ## 12. Pendências (perguntas em aberto)
 

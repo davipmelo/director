@@ -13,7 +13,7 @@ import { useNavegacao } from './navegacao'
 import { useProjetos, type ProjetoLista } from './Projetos'
 import { discoEsquecido, useAlertas } from './Alertas'
 import { descrever, useHistorico } from './historico'
-import { CampoTexto, ModalRegistrar, PastasDoDisco, StatusMedicao } from './Discos'
+import { CampoTexto, ModalRegistrar, PastasDoDisco, StatusMedicao, desvincularCopia } from './Discos'
 import { Alerta, AlertaLista, BARRA_STATUS, BarraEspaco, Botao, Mensagem, PilulaTipo, Seletor, quando } from './ui'
 import { aparece, secao } from './movimento'
 import { ColunaAjustavel } from './ListaProjetos'
@@ -328,6 +328,34 @@ function MiniNumero({ valor, rotulo, cor }: { valor: ReactNode; rotulo: string; 
 
 const PAPEL = { trabalho: 'Trabalho', arquivo: 'Arquivo' }
 
+/** Nome do disco no título, editável: clique, digite e Enter (Esc desiste). */
+function NomeDoDisco({ nome, aoSalvar }: { nome: string; aoSalvar: (novo: string) => void }) {
+  const [rascunho, setRascunho] = useState(nome)
+  const concluir = () => {
+    const novo = rascunho.trim()
+    if (novo && novo !== nome) aoSalvar(novo)
+    else setRascunho(nome)
+  }
+  return (
+    <input
+      value={rascunho}
+      onChange={(e) => setRascunho(e.target.value)}
+      onBlur={concluir}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (e.key === 'Escape') {
+          setRascunho(nome)
+          requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
+        }
+      }}
+      title="Clique para renomear o disco"
+      spellCheck={false}
+      size={Math.max(4, rascunho.length + 1)}
+      className="min-w-0 max-w-full truncate rounded-md border border-transparent bg-transparent px-1 -ml-1 text-[24px] font-semibold tracking-tight outline-none select-text hover:border-borda focus:border-destaque/60 focus:bg-fundo"
+    />
+  )
+}
+
 function PaginaDisco({ id }: { id: string }) {
   const s = useSincronizacao()
   const n = useNavegacao()
@@ -362,11 +390,30 @@ function PaginaDisco({ id }: { id: string }) {
       <div className="max-w-[1200px] px-7 pt-6 pb-12">
         {/* Cabeçalho */}
         <div className="mb-1 flex items-center gap-2">
-          <PilulaTipo tipo={disco.tipo} />
+          {/* Tipo: clique para trocar (HD ↔ SSD). Só muda no Director; as cópias já vinculadas mantêm o papel. */}
+          <Seletor<TipoDisco>
+            valor={disco.tipo}
+            opcoes={[
+              { id: 'SSD', nome: 'SSD' },
+              { id: 'HD', nome: 'HD' }
+            ]}
+            aoMudar={(v) => v && v !== disco.tipo && salvar({ tipo: v })}
+            gatilho={<PilulaTipo tipo={disco.tipo} />}
+            titulo="Trocar o tipo (HD ou SSD)"
+          />
           <span className={`text-[12px] ${x.conectado ? 'text-emerald-300' : 'text-apagado'}`}>{x.visto}</span>
         </div>
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <h2 className="min-w-0 truncate text-[24px] font-semibold tracking-tight">{disco.nome}</h2>
+          {/* Nome: clique para renomear (o nome da etiqueta). Só muda no Director: o disco é reconhecido pelo código, não pelo nome. */}
+          <NomeDoDisco
+            key={disco.id + disco.nome}
+            nome={disco.nome}
+            aoSalvar={(novo) => {
+              if (s.discos.some((d) => d.id !== disco.id && d.nome.toLowerCase() === novo.toLowerCase()))
+                return setErro(`Já existe um disco chamado "${novo}".`)
+              salvar({ nome: novo })
+            }}
+          />
           {/* Avisos do disco no "!" (passe o mouse; clique para deixar aberto) */}
           <AlertaLista itens={x.avisos} />
           {/* Pastas novas: etiqueta discreta que leva à aba "Pastas sem vínculo" */}
@@ -551,7 +598,20 @@ function TabelaCopias({
             abrirMenu(e, [
               !!p && { rotulo: 'Abrir projeto', aoClicar: () => aoAbrir(p!.id) },
               c.presente && !!v && { rotulo: 'Mostrar no Finder', aoClicar: () => window.director.discos.mostrarNoFinder(v!.caminho, c.caminho_relativo) },
-              { rotulo: 'Copiar caminho da pasta', aoClicar: () => copiar(c.caminho_relativo) }
+              { rotulo: 'Copiar caminho da pasta', aoClicar: () => copiar(c.caminho_relativo) },
+              'separador',
+              {
+                rotulo: 'Desvincular esta pasta…',
+                aoClicar: async () => {
+                  const nomeDisco = s.discos.find((d) => d.id === c.disco_id)?.nome ?? 'disco'
+                  if (!confirm(`Desvincular a pasta de "${p?.nome ?? 'projeto removido'}" no ${nomeDisco}?\n\nA pasta e os arquivos ficam como estão; só o vínculo com o projeto sai.`)) return
+                  try {
+                    await desvincularCopia(s, c)
+                  } catch (err) {
+                    alert(err instanceof Error ? err.message : String(err))
+                  }
+                }
+              }
             ])
           }}
           title={c.caminho_relativo}

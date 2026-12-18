@@ -11,6 +11,7 @@ import { useMencoes } from './Mencoes'
 import { Avatar, BarraEspaco, PilulaTipo, SeloPrazo, quando } from './ui'
 import { useEquipe } from './dados'
 import { IconeDiscos, IconeEngrenagem, IconeInicio, IconeTodos } from './icones'
+import { ColunaAjustavel } from './ListaProjetos'
 
 export function Lateral() {
   const { perfil, sair } = useSessao()
@@ -41,7 +42,10 @@ export function Lateral() {
   const conectados = s.discos.filter((d) => s.volumeDoDisco(d.id)).length
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-borda bg-lateral">
+    // Largura ajustável como a lista de projetos (arraste a borda; duplo clique volta ao padrão).
+    <ColunaAjustavel chave="director:lateral-largura" padrao={224} min={200} max={420} fundo="bg-lateral">
+      {() => (
+    <>
       {/* Nome e versão, alinhados com os botões de fechar/maximizar da janela (e com folga deles). */}
       <div className={`arrastavel flex h-12 shrink-0 items-center gap-1.5 ${ehMac ? 'pl-[96px]' : 'pl-4'}`}>
         <span className="text-[14px] font-semibold tracking-tight">Director</span>
@@ -84,7 +88,9 @@ export function Lateral() {
           <IconeEngrenagem />
         </button>
       </div>
-    </aside>
+    </>
+      )}
+    </ColunaAjustavel>
   )
 
   function Item({ fonte, icone, nome, qtd, children }: { fonte: Fonte; icone: ReactNode; nome: string; qtd?: number; children?: ReactNode }) {
@@ -173,9 +179,18 @@ function ResumoDoDia() {
       >
         {proximas.length === 0 && <Vazio>Nenhuma entrega com prazo.</Vazio>}
         {proximas.map(({ e, p }) => (
-          <Linha key={e.id} aoClicar={() => n.abrirProjeto(p.id)} titulo={`${p.nome} · ${e.nome}`}>
-            <span className="min-w-0 flex-1 truncate">{p.nome}</span>
-            <SeloPrazo iso={e.prazo} vazio="" />
+          // Duas linhas: a entrega (o que precisa sair) em cima; o projeto e o cliente embaixo.
+          <Linha key={e.id} aoClicar={() => n.abrirProjeto(p.id)} titulo={`${e.nome} · ${p.nome}${p.cliente ? ` · ${p.cliente.nome}` : ''}`}>
+            <span className="flex min-w-0 flex-1 flex-col py-0.5">
+              <span className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-texto">{e.nome}</span>
+                <SeloPrazo iso={e.prazo} vazio="" />
+              </span>
+              <span className="truncate text-[11px] text-apagado">
+                {p.nome}
+                {p.cliente ? ` · ${p.cliente.nome}` : ''}
+              </span>
+            </span>
           </Linha>
         ))}
       </Bloco>

@@ -330,7 +330,8 @@ export function Seletor<T extends string>({
   gatilho,
   titulo,
   alinhar = 'esquerda',
-  discreto = false
+  discreto = false,
+  rodape
 }: {
   valor: T | null
   opcoes: OpcaoMenu<T>[]
@@ -345,6 +346,8 @@ export function Seletor<T extends string>({
   alinhar?: 'esquerda' | 'direita'
   /** Sem borda nem seta; elas aparecem só ao passar o mouse (como um campo de texto editável). */
   discreto?: boolean
+  /** Itens extras no fim do menu, depois de uma divisória (ex.: sentido da ordenação). */
+  rodape?: (fechar: () => void) => ReactNode
 }) {
   const [aberto, setAberto] = useState(false)
   const botao = useRef<HTMLButtonElement>(null)
@@ -397,18 +400,35 @@ export function Seletor<T extends string>({
       </button>
       <MenuFlutuante ancora={botao} aberto={aberto} aoFechar={() => setAberto(false)} alinhar={alinhar}>
         {(fechar) => (
-          <ListaOpcoes
-            opcoes={todas}
-            valor={valor}
-            aoEscolher={(v) => {
-              fechar()
-              if (v !== valor) aoMudar(v as T | null)
-              botao.current?.focus()
-            }}
-          />
+          <>
+            <ListaOpcoes
+              opcoes={todas}
+              valor={valor}
+              aoEscolher={(v) => {
+                fechar()
+                if (v !== valor) aoMudar(v as T | null)
+                botao.current?.focus()
+              }}
+            />
+            {rodape && <div className="border-t border-borda p-1">{rodape(fechar)}</div>}
+          </>
         )}
       </MenuFlutuante>
     </>
+  )
+}
+
+/** Item do rodapé de um menu (Seletor), com ✓ quando escolhido. */
+export function OpcaoRodape({ marcada, aoClicar, children }: { marcada: boolean; aoClicar: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={aoClicar}
+      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-destaque/20 hover:text-texto ${marcada ? 'text-texto' : 'text-suave'}`}
+    >
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className={`w-3 shrink-0 text-[11px] text-destaque ${marcada ? '' : 'invisible'}`}>✓</span>
+    </button>
   )
 }
 

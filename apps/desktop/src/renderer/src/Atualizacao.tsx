@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EstadoAtualizacao } from '@director/core'
 import { IconeAtualizar } from './icones'
+import { Camada } from './ui'
 
 export type Atualizacao = {
   estado: EstadoAtualizacao
@@ -32,7 +33,8 @@ export function useAtualizacao(): Atualizacao {
       if (novo.tipo === 'erro' && novo.manual) {
         mostrarAviso('Não foi possível verificar agora. Confira a internet e tente de novo.')
       }
-      if (novo.tipo === 'disponivel') setDispensada(false)
+      // O aviso grande volta quando há versão nova e quando o download termina (instruções finais).
+      if (novo.tipo === 'disponivel' || novo.tipo === 'baixado-mac' || novo.tipo === 'pronto-windows') setDispensada(false)
     }
     window.director.atualizacao.estadoAtual().then(aplicar)
     return window.director.atualizacao.aoMudar(aplicar)
@@ -68,13 +70,95 @@ export function BotaoVerificar({ atualizacao }: { atualizacao: Atualizacao }) {
   )
 }
 
-/** Faixa no topo do conteúdo quando há versão nova. */
+/**
+ * Aviso grande no centro da tela, por cima de tudo, quando há versão nova.
+ * "Agora não" (ou Esc) fecha e deixa só a faixa discreta no topo; o aviso grande
+ * volta na próxima vez que o app conferir (ao abrir ou em "Verificar atualizações").
+ */
+export function ModalAtualizacao({ atualizacao }: { atualizacao: Atualizacao }) {
+  const { estado } = atualizacao
+  if (atualizacao.dispensada) return null
+  if (!['disponivel', 'baixando', 'baixado-mac', 'pronto-windows'].includes(estado.tipo)) return null
+  const versao = 'versaoNova' in estado ? estado.versaoNova : ''
+  return (
+    <Camada aoFechar={atualizacao.dispensar} z="z-[70]" painel="w-full max-w-xl rounded-2xl border border-borda bg-painel p-7 shadow-2xl">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-destaque/20 text-destaque">
+          <IconeAtualizar />
+        </span>
+        <div>
+          <div className="text-[19px] font-semibold tracking-tight">
+            {estado.tipo === 'disponivel' && `Versão ${versao} disponível`}
+            {estado.tipo === 'baixando' && `Baixando a versão ${versao}…`}
+            {estado.tipo === 'baixado-mac' && `Versão ${versao} baixada`}
+            {estado.tipo === 'pronto-windows' && `Versão ${versao} pronta`}
+          </div>
+          {estado.tipo === 'disponivel' && (
+            <div className="text-suave">
+              Você está na {estado.versaoAtual}. Atualize para ter as correções e novidades.
+              {estado.simulacao && <span className="ml-2 text-[11px] text-apagado">(simulação)</span>}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {estado.tipo === 'disponivel' && estado.novidades && (
+        <pre className="mb-5 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-borda bg-fundo p-4 font-sans text-[13px] leading-relaxed text-suave">
+          {estado.novidades}
+        </pre>
+      )}
+
+      {estado.tipo === 'baixando' && (
+        <div className="mb-5 flex items-center gap-3">
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-elevado">
+            <div className="h-full rounded-full bg-destaque transition-[width]" style={{ width: `${Math.round(estado.progresso * 100)}%` }} />
+          </div>
+          <span className="w-10 text-right tabular-nums text-suave">{Math.round(estado.progresso * 100)}%</span>
+        </div>
+      )}
+
+      {estado.tipo === 'baixado-mac' && (
+        <ol className="mb-5 list-decimal space-y-1 pl-5 leading-relaxed text-suave">
+          {estado.simulacao && <li className="list-none -ml-5 text-apagado">(simulação: nada foi baixado)</li>}
+          <li>Clique em "Fechar o Director".</li>
+          <li>Na janela do instalador que abriu, arraste o Director para a pasta Aplicativos e escolha "Substituir".</li>
+          <li>Abra o Director de novo.</li>
+        </ol>
+      )}
+
+      <div className="flex justify-end gap-2">
+        {estado.tipo === 'disponivel' && !estado.downloadAutomatico && (
+          <>
+            <BotaoSecundario onClick={atualizacao.dispensar}>Agora não</BotaoSecundario>
+            <BotaoPrincipal onClick={() => window.director.atualizacao.baixar()}>Baixar atualização</BotaoPrincipal>
+          </>
+        )}
+        {estado.tipo === 'disponivel' && estado.downloadAutomatico && <span className="py-1.5 text-suave">Baixando…</span>}
+        {estado.tipo === 'baixando' && <BotaoSecundario onClick={atualizacao.dispensar}>Continuar usando enquanto baixa</BotaoSecundario>}
+        {estado.tipo === 'baixado-mac' && (
+          <>
+            <BotaoSecundario onClick={atualizacao.dispensar}>Depois</BotaoSecundario>
+            <BotaoPrincipal onClick={() => window.director.sair()}>Fechar o Director</BotaoPrincipal>
+          </>
+        )}
+        {estado.tipo === 'pronto-windows' && (
+          <>
+            <BotaoSecundario onClick={atualizacao.dispensar}>Ao fechar o app</BotaoSecundario>
+            <BotaoPrincipal onClick={() => window.director.atualizacao.instalar()}>Reiniciar agora</BotaoPrincipal>
+          </>
+        )}
+      </div>
+    </Camada>
+  )
+}
+
+/** Faixa discreta no topo, depois que a pessoa fechou o aviso grande. */
 export function FaixaAtualizacao({ atualizacao }: { atualizacao: Atualizacao }) {
   const { estado } = atualizacao
   const [verNovidades, setVerNovidades] = useState(false)
+  if (!atualizacao.dispensada) return null
 
   if (estado.tipo === 'disponivel') {
-    if (atualizacao.dispensada) return null
     return (
       <Faixa>
         <div className="flex items-center gap-3">
@@ -93,7 +177,6 @@ export function FaixaAtualizacao({ atualizacao }: { atualizacao: Atualizacao }) 
             <span className="text-suave">Baixando…</span>
           ) : (
             <>
-              <BotaoSecundario onClick={atualizacao.dispensar}>Agora não</BotaoSecundario>
               <BotaoPrincipal onClick={() => window.director.atualizacao.baixar()}>
                 Baixar atualização
               </BotaoPrincipal>

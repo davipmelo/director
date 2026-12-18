@@ -25,6 +25,7 @@ import { criarEtapasDoModelo } from './Modelos'
 import { Rotulo, classeInput } from './Projetos'
 import { useNavegacao } from './navegacao'
 import { discoEsquecido, useAlertas } from './Alertas'
+import { ModalVincularLote, useSugestoesDoDisco } from './VincularLote'
 
 export function StatusMedicao() {
   const s = useSincronizacao()
@@ -154,6 +155,8 @@ export function PastasDoDisco({ id }: { id: string }) {
   const volume = s.volumeDoDisco(id)
   const pastas = s.pastas.get(id) ?? []
   const [vinculando, setVinculando] = useState<PastaEncontrada | null>(null)
+  const [emLote, setEmLote] = useState(false)
+  const { sugestoes } = useSugestoesDoDisco(disco)
   const [todas, setTodas] = useState(false)
   const [busca, setBusca] = useState('')
 
@@ -194,7 +197,21 @@ export function PastasDoDisco({ id }: { id: string }) {
           spellCheck={false}
         />
         <Botao onClick={() => setTodas(!todas)}>{todas ? 'Só as que parecem projeto' : 'Ver todas as pastas'}</Botao>
+        <Botao principal onClick={() => setEmLote(true)}>Vincular em lote</Botao>
       </div>
+      {sugestoes.length > 0 && (
+        <button
+          onClick={() => setEmLote(true)}
+          className="mb-3 flex w-full items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-left text-[13px] text-sky-200 hover:bg-sky-500/15"
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" />
+          <span className="flex-1">
+            {sugestoes.length} pasta{sugestoes.length === 1 ? '' : 's'} sem vínculo {sugestoes.length === 1 ? 'parece' : 'parecem'} ser de projetos que já estão no Director
+            {sugestoes.filter((x) => x.certeza === 'alta').length > 0 && ` (${sugestoes.filter((x) => x.certeza === 'alta').length} com certeza alta)`}.
+          </span>
+          <span className="font-medium">Revisar e vincular →</span>
+        </button>
+      )}
       <p className="mb-3 text-[12px] text-apagado">
         {todas
           ? 'Todas as pastas até 4 níveis de profundidade que ainda não estão ligadas a um projeto.'
@@ -221,8 +238,35 @@ export function PastasDoDisco({ id }: { id: string }) {
         ))}
       </div>
       {vinculando && <ModalVincular disco={disco} volume={volume} pasta={vinculando} aoFechar={() => setVinculando(null)} />}
+      {emLote && <ModalVincularLote disco={disco} volume={volume} aoFechar={() => setEmLote(false)} />}
     </div>
   )
+}
+
+/**
+ * Desvincula uma pasta de um projeto: apaga o arquivo de identificação que o Director
+ * gravou na pasta (só ele) e tira a cópia do projeto. Com o disco desconectado, só dá para
+ * tirar do app uma cópia que já não foi encontrada (senão o arquivo continuaria no disco).
+ */
+export async function desvincularCopia(
+  s: ReturnType<typeof useSincronizacao>,
+  copia: { id: string; projeto_id: string; disco_id: string; caminho_relativo: string; presente: boolean }
+): Promise<void> {
+  const volume = s.volumeDoDisco(copia.disco_id)
+  if (volume) {
+    try {
+      await window.director.discos.desvincular(volume.caminho, copia.caminho_relativo, copia.projeto_id)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      throw new Error(msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    }
+  } else if (copia.presente) {
+    throw new Error('Conecte o disco neste Mac para desvincular a pasta.')
+  }
+  const { error } = await supabase.from('copias').delete().eq('id', copia.id)
+  if (error) throw new Error(traduzirErro(error.message))
+  s.recarregarCopias()
+  if (volume) s.atualizar()
 }
 
 export function CampoTexto({ valor, aoSalvar }: { valor: string; aoSalvar: (v: string) => void }) {

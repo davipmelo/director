@@ -3,7 +3,7 @@ import { tamanhoLegivel, type Copia, type EstadoCopia, type PapelCopia } from '@
 import { useEquipe } from './dados'
 import { useSincronizacao } from './sincronizacao'
 import { Alerta, Botao, Dica, Mensagem, MenuFlutuante, PilulaTipo, Seletor, quando } from './ui'
-import { ModalEscolherPasta } from './Discos'
+import { ModalEscolherPasta, desvincularCopia } from './Discos'
 import { descrever, useHistorico } from './historico'
 import { copiar, useMenuContexto } from './menuContexto'
 
@@ -76,6 +76,20 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
                 { rotulo: 'Só bruto', marcado: c.estado === 'bruto', aoClicar: () => salvar(c.id, { estado: 'bruto' }) },
                 { rotulo: 'Completa', marcado: c.estado === 'completo', aoClicar: () => salvar(c.id, { estado: 'completo' }) }
               ]
+            },
+            'separador',
+            {
+              rotulo: 'Desvincular esta pasta…',
+              aoClicar: async () => {
+                const nomeDisco = disco?.nome ?? 'disco'
+                if (!confirm(`Desvincular a pasta de "${projeto.nome}" no ${nomeDisco}?\n\nA pasta e os arquivos ficam como estão; só o vínculo com o projeto sai.`)) return
+                setErro(null)
+                try {
+                  await desvincularCopia(s, c)
+                } catch (err) {
+                  setErro(err instanceof Error ? err.message : String(err))
+                }
+              }
             }
           ])
         }

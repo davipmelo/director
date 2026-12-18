@@ -1,6 +1,6 @@
 // Janela principal: barra da esquerda (navegar) e o meio, que ocupa todo o resto.
 import { useEffect } from 'react'
-import { FaixaAtualizacao, useAtualizacao } from './Atualizacao'
+import { FaixaAtualizacao, ModalAtualizacao, useAtualizacao } from './Atualizacao'
 import { useSessao } from './Sessao'
 import { ContaDesativada, Login } from './Login'
 import { AdminAtivarDuasEtapas, PedirCodigo } from './duasEtapas'
@@ -76,6 +76,7 @@ function Principal() {
           }
         />
       </main>
+      <ModalAtualizacao atualizacao={atualizacao} />
       {n.prefsAbertas && <Preferencias aoFechar={() => n.setPrefsAbertas(false)} atualizacao={atualizacao} />}
     </div>
   )

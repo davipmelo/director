@@ -9,7 +9,7 @@ import { useSincronizacao } from './sincronizacao'
 import { useProjetos, type ProjetoLista } from './Projetos'
 import { BotaoFiltros, passaNosFiltros, type Avisos } from './Filtros'
 import { useNavegacao } from './navegacao'
-import { Avatar, BARRA_STATUS, COR_STATUS, PilulaTipo, SeloPrazo, Seletor } from './ui'
+import { Avatar, BARRA_STATUS, COR_STATUS, OpcaoRodape, PilulaTipo, SeloPrazo, Seletor } from './ui'
 import { secao } from './movimento'
 import { useMenuContexto } from './menuContexto'
 import { useHistorico } from './historico'
@@ -26,20 +26,35 @@ const ORDENS: { id: Ordem; nome: string }[] = [
   { id: 'recentes', nome: 'Mais recentes' }
 ]
 
-function ordenar(lista: ProjetoLista[], ordem: Ordem): ProjetoLista[] {
+// Sentido de cada critério: o "normal" é o mais útil no dia a dia; dá para inverter no menu.
+// Datas: gravação e "mais recentes" começam pelo mais novo; prazo começa pelo mais próximo.
+const SENTIDOS: Record<Ordem, [normal: string, inverso: string]> = {
+  prazo: ['Mais próximo primeiro', 'Mais distante primeiro'],
+  nome: ['A → Z', 'Z → A'],
+  cliente: ['A → Z', 'Z → A'],
+  gravacao: ['Mais recente primeiro', 'Mais antigo primeiro'],
+  recentes: ['Mais recente primeiro', 'Mais antigo primeiro']
+}
+const NATURAL: Record<Ordem, 1 | -1> = { prazo: 1, nome: 1, cliente: 1, gravacao: -1, recentes: -1 }
+
+function ordenar(lista: ProjetoLista[], ordem: Ordem, inverso: boolean): ProjetoLista[] {
+  const dir = NATURAL[ordem] * (inverso ? -1 : 1)
   const nome = (a: ProjetoLista, b: ProjetoLista) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })
+  // Sem valor (sem prazo, sem data, sem cliente) fica sempre no fim, nos dois sentidos.
+  const comparar = (a: string | null | undefined, b: string | null | undefined) =>
+    !a && !b ? 0 : !a ? 1 : !b ? -1 : dir * a.localeCompare(b, 'pt-BR', { numeric: true })
   return [...lista].sort((a, b) => {
     switch (ordem) {
       case 'prazo':
-        return (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999') || nome(a, b)
+        return comparar(a.prazo, b.prazo) || nome(a, b)
       case 'nome':
-        return nome(a, b)
+        return dir * nome(a, b)
       case 'cliente':
-        return (a.cliente?.nome ?? '').localeCompare(b.cliente?.nome ?? '', 'pt-BR') || nome(a, b)
+        return comparar(a.cliente?.nome, b.cliente?.nome) || nome(a, b)
       case 'gravacao':
-        return (b.gravacao_inicio ?? '0000').localeCompare(a.gravacao_inicio ?? '0000') || nome(a, b)
+        return comparar(a.gravacao_inicio, b.gravacao_inicio) || nome(a, b)
       case 'recentes':
-        return b.criado_em.localeCompare(a.criado_em)
+        return comparar(a.criado_em, b.criado_em)
     }
   })
 }
@@ -67,6 +82,9 @@ export function useEstadoLista(projetosDaFonte: ProjetoLista[], avisos: Avisos) 
   // Os filtros ficam na navegação: outras páginas abrem "Projetos" já com um filtro ligado.
   const { filtros, setFiltros } = useNavegacao()
   const [ordem, setOrdem] = useGuardado<Ordem>('director:lista-ordem', 'prazo')
+  // Critérios invertidos (o sentido fica lembrado para cada critério).
+  const [invertidos, setInvertidos] = useGuardado<Ordem[]>('director:lista-invertidos', [])
+  const inverso = invertidos.includes(ordem)
   const [recolhidos, setRecolhidos] = useGuardado<StatusProjeto[]>('director:lista-recolhidos', ['arquivado', 'cancelado'])
 
   const filtrada = useMemo(() => {
@@ -75,9 +93,10 @@ export function useEstadoLista(projetosDaFonte: ProjetoLista[], avisos: Avisos) 
       projetosDaFonte
         .filter((p) => !termo || `${p.nome} ${p.cliente?.nome ?? ''}`.toLowerCase().includes(termo))
         .filter((p) => passaNosFiltros(p, filtros, avisos)),
-      ordem
+      ordem,
+      inverso
     )
-  }, [projetosDaFonte, texto, filtros, ordem, avisos])
+  }, [projetosDaFonte, texto, filtros, ordem, inverso, avisos])
 
   const grupos = useMemo(
     () =>
@@ -96,6 +115,8 @@ export function useEstadoLista(projetosDaFonte: ProjetoLista[], avisos: Avisos) 
     setFiltros,
     ordem,
     setOrdem,
+    inverso,
+    setInverso: (v: boolean) => setInvertidos(v ? [...invertidos.filter((o) => o !== ordem), ordem] : invertidos.filter((o) => o !== ordem)),
     recolhidos,
     alternarGrupo: (s: StatusProjeto) => setRecolhidos(recolhidos.includes(s) ? recolhidos.filter((x) => x !== s) : [...recolhidos, s]),
     filtrada,
@@ -113,12 +134,15 @@ export function ColunaAjustavel({
   padrao,
   min,
   max,
+  fundo = 'bg-fundo',
   children
 }: {
   chave: string
   padrao: number
   min: number
   max: number
+  /** Cor de fundo da coluna (classe do Tailwind). */
+  fundo?: string
   children: (largura: number) => ReactNode
 }) {
   const [largura, setLargura] = useGuardado(chave, padrao)
@@ -138,7 +162,7 @@ export function ColunaAjustavel({
     }
   }, [arrastando, min, max, setLargura])
   return (
-    <div className="relative flex shrink-0 flex-col border-r border-borda bg-fundo" style={{ width: largura }}>
+    <div className={`relative flex shrink-0 flex-col border-r border-borda ${fundo}`} style={{ width: largura }}>
       {children(largura)}
       <div
         onPointerDown={(e) => {
@@ -208,12 +232,26 @@ export function ListaProjetos({
               </div>
               <Seletor<Ordem>
                 valor={estado.ordem}
-                opcoes={ORDENS}
+                opcoes={ORDENS.map((o) => (o.id === estado.ordem && estado.inverso ? { ...o, nome: o.id === 'nome' || o.id === 'cliente' ? `${o.nome} (Z → A)` : `${o.nome} · ${SENTIDOS[o.id][1].replace(' primeiro', '').toLowerCase()}` } : o))}
                 aoMudar={(v) => v && estado.setOrdem(v)}
                 icone={<IconeOrdem />}
                 titulo="Ordenar por"
                 alinhar="direita"
-                className="h-[30px] max-w-36 shrink-0 text-[12px]"
+                className="h-[30px] max-w-44 shrink-0 text-[12px]"
+                rodape={(fechar) =>
+                  SENTIDOS[estado.ordem].map((rotulo, i) => (
+                    <OpcaoRodape
+                      key={rotulo}
+                      marcada={estado.inverso === (i === 1)}
+                      aoClicar={() => {
+                        estado.setInverso(i === 1)
+                        fechar()
+                      }}
+                    >
+                      {rotulo}
+                    </OpcaoRodape>
+                  ))
+                }
               />
             </div>
           </div>

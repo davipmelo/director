@@ -1,12 +1,14 @@
 // Leitura dos discos externos (só no Mac).
 //
-// REGRA DE OURO: este arquivo NUNCA apaga, move ou renomeia nada.
+// REGRA DE OURO: este arquivo NUNCA apaga, move ou renomeia material da produtora.
 // As únicas escritas possíveis são dois arquivinhos de identificação,
 // sempre por ação explícita da pessoa no app:
 //   · .director-disk.json  na raiz do disco   (registrar disco)
 //   · .director.json       dentro de uma pasta (vincular pasta a projeto)
 // Eles são criados com a opção "wx", que falha se o arquivo já existir,
 // então nada é sobrescrito sem um pedido explícito de "substituir".
+// A única remoção possível é a do próprio .director.json ao "desvincular", e só
+// quando ele é um arquivo comum que aponta para o projeto informado.
 
 import { BrowserWindow, dialog, shell } from 'electron'
 import { tratar } from './seguranca'
@@ -333,6 +335,32 @@ export async function vincularPasta(
 }
 
 // ---------------------------------------------------------------------
+// Desvincular: apaga SÓ o .director.json da pasta, e só se for do projeto informado
+// ---------------------------------------------------------------------
+export async function desvincularPasta(caminhoVolume: string, relativo: string, projetoId: string): Promise<void> {
+  if (!relativo) throw new Error('Escolha uma pasta, não a raiz do disco.')
+  const alvo = join(dentroDoVolume(caminhoVolume, relativo), ARQUIVO_PASTA)
+  let info
+  try {
+    info = await fsp.lstat(alvo)
+  } catch {
+    return // já não tem arquivo de identificação: nada a apagar
+  }
+  if (!info.isFile()) throw new Error('O arquivo de identificação da pasta não é um arquivo comum. Nada foi apagado.')
+  const existente = await lerJson<IdentificacaoPasta>(alvo)
+  if (!existente || existente.projeto_id !== projetoId)
+    throw new Error('Esta pasta está vinculada a outro projeto. Nada foi apagado.')
+  try {
+    await fsp.unlink(alvo)
+  } catch (e) {
+    const codigo = (e as NodeJS.ErrnoException).code
+    if (codigo === 'EROFS' || codigo === 'EACCES' || codigo === 'EPERM')
+      throw new Error('O disco está protegido contra gravação. Não foi possível desvincular a pasta.')
+    throw e
+  }
+}
+
+// ---------------------------------------------------------------------
 // Escolher uma pasta pelo Finder (janela do próprio macOS)
 // ---------------------------------------------------------------------
 export async function escolherPastaNoFinder(
@@ -519,6 +547,9 @@ export function iniciarDiscos(): void {
     'discos:vincular',
     (_e, caminho: string, relativo: string, ident: IdentificacaoPasta, substituir: boolean) =>
       vincularPasta(caminho, relativo, ident, substituir)
+  )
+  tratar('discos:desvincular', (_e, caminho: string, relativo: string, projetoId: string) =>
+    desvincularPasta(caminho, relativo, projetoId)
   )
   tratar('discos:escolher-pasta', (_e, caminho: string | null) => escolherPastaNoFinder(caminho))
   tratar('discos:analisar', (_e, caminho: string, relativo: string) => analisarPasta(caminho, relativo))
