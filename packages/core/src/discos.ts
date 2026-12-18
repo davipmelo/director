@@ -21,6 +21,10 @@ export type VolumeExterno = {
   livre: number
   gravavel: boolean
   identificacao: IdentificacaoDisco | null
+  /** O macOS não deixou o Director ler o disco (falta a permissão "Volumes removíveis"). */
+  semPermissao?: boolean
+  /** Reconhecido pelo número de série do volume, sem ler o arquivo de identificação. Nada é lido nem gravado nele. */
+  porSerie?: boolean
 }
 
 export type PastaEncontrada = {

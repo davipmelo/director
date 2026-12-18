@@ -269,59 +269,68 @@ export function ModalVincularLote({ disco, volume, aoFechar }: { disco: Disco; v
           {caminhos.slice(0, 400).map((caminho) => {
             const l = linhaDe(caminho)
             return (
-              <div key={caminho} className="flex items-center gap-3 border-b border-borda/60 px-3 py-2 last:border-0">
+              <div key={caminho} className="flex items-start gap-3 border-b border-borda/60 px-3 py-2.5 last:border-0">
                 <input
                   type="checkbox"
                   checked={l.marcada}
                   disabled={!l.projetoId}
                   onChange={(e) => mudar(caminho, { marcada: e.target.checked })}
-                  className="shrink-0 accent-[var(--color-destaque)]"
+                  className="mt-1 shrink-0 accent-[var(--color-destaque)]"
                   title={l.projetoId ? '' : 'Escolha um projeto primeiro'}
                 />
-                <div className="min-w-0 flex-[1.1]">
-                  <div className="truncate font-mono text-[12px]" title={caminho}>
-                    {caminho}
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  {/* Linha 1: a pasta, com o nome inteiro (quebra a linha se for grande). */}
+                  <div className="flex min-w-0 items-start gap-2">
+                    <div className="min-w-0 flex-1 font-mono text-[12px] leading-snug [overflow-wrap:anywhere]" title={caminho}>
+                      {caminho}
+                    </div>
+                    <button
+                      onClick={() => window.director.discos.mostrarNoFinder(volume.caminho, caminho)}
+                      className="shrink-0 text-[12px] text-apagado hover:text-texto"
+                    >
+                      Finder
+                    </button>
                   </div>
                   {l.certeza && (
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                      <span className={`rounded px-1.5 py-px ${COR_CERTEZA[l.certeza]}`}>{ROTULO_CERTEZA[l.certeza]}</span>
-                      <span className="truncate text-apagado">{l.motivos.join(' · ')}</span>
+                    <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
+                      <span className={`shrink-0 rounded px-1.5 py-px ${COR_CERTEZA[l.certeza]}`}>{ROTULO_CERTEZA[l.certeza]}</span>
+                      <span className="truncate text-apagado" title={l.motivos.join(' · ')}>
+                        {l.motivos.join(' · ')}
+                      </span>
                     </div>
                   )}
-                  {erros.get(caminho) && <div className="mt-0.5 text-[11px] text-red-300">{erros.get(caminho)}</div>}
+                  {/* Linha 2: o projeto escolhido, com espaço para o nome inteiro. */}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 text-apagado">→</span>
+                    <Seletor<string>
+                      valor={l.projetoId}
+                      opcoes={opcoesProjeto(l)}
+                      vazio="Escolher projeto…"
+                      titulo={opcoesProjeto(l).find((o) => o.id === l.projetoId)?.nome}
+                      aoMudar={(v) => mudar(caminho, { projetoId: v, marcada: !!v, estado: estadoDe(v) })}
+                      className="h-[28px] min-w-0 flex-1 text-[12px]"
+                    />
+                    <Seletor<PapelCopia>
+                      valor={l.papel}
+                      opcoes={[
+                        { id: 'trabalho', nome: 'Trabalho' },
+                        { id: 'arquivo', nome: 'Arquivo' }
+                      ]}
+                      aoMudar={(v) => v && mudar(caminho, { papel: v })}
+                      className="h-[28px] w-24 shrink-0 text-[12px]"
+                    />
+                    <Seletor<EstadoCopia>
+                      valor={l.estado}
+                      opcoes={[
+                        { id: 'bruto', nome: 'Só bruto' },
+                        { id: 'completo', nome: 'Completa' }
+                      ]}
+                      aoMudar={(v) => v && mudar(caminho, { estado: v })}
+                      className={`h-[28px] w-24 shrink-0 text-[12px] ${l.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
+                    />
+                  </div>
+                  {erros.get(caminho) && <div className="text-[11px] text-red-300">{erros.get(caminho)}</div>}
                 </div>
-                <span className="shrink-0 text-apagado">→</span>
-                <Seletor<string>
-                  valor={l.projetoId}
-                  opcoes={opcoesProjeto(l)}
-                  vazio="Escolher projeto…"
-                  aoMudar={(v) => mudar(caminho, { projetoId: v, marcada: !!v, estado: estadoDe(v) })}
-                  className="h-[28px] min-w-0 flex-1 text-[12px]"
-                />
-                <Seletor<PapelCopia>
-                  valor={l.papel}
-                  opcoes={[
-                    { id: 'trabalho', nome: 'Trabalho' },
-                    { id: 'arquivo', nome: 'Arquivo' }
-                  ]}
-                  aoMudar={(v) => v && mudar(caminho, { papel: v })}
-                  className="h-[28px] w-24 shrink-0 text-[12px]"
-                />
-                <Seletor<EstadoCopia>
-                  valor={l.estado}
-                  opcoes={[
-                    { id: 'bruto', nome: 'Só bruto' },
-                    { id: 'completo', nome: 'Completa' }
-                  ]}
-                  aoMudar={(v) => v && mudar(caminho, { estado: v })}
-                  className={`h-[28px] w-24 shrink-0 text-[12px] ${l.estado === 'completo' ? 'text-emerald-300' : 'text-amber-300'}`}
-                />
-                <button
-                  onClick={() => window.director.discos.mostrarNoFinder(volume.caminho, caminho)}
-                  className="shrink-0 text-[12px] text-apagado hover:text-texto"
-                >
-                  Finder
-                </button>
               </div>
             )
           })}

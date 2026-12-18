@@ -482,7 +482,7 @@ function ListaOpcoes<T extends string>({
             }`}
           >
             {o.antes}
-            <span className="min-w-0 flex-1 truncate">{o.nome}</span>
+            <span className="min-w-0 flex-1 truncate" title={o.nome}>{o.nome}</span>
             <span className={`w-3 shrink-0 text-[11px] text-destaque ${escolhida ? '' : 'invisible'}`}>✓</span>
           </button>
         )

@@ -2,12 +2,14 @@
 // Roda o tempo todo enquanto o app está aberto (inclusive com a janela escondida).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Copia, Disco, PastaEncontrada, VolumeExterno } from '@director/core'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { useConsulta } from './dados'
 import { useSessao } from './Sessao'
 
 const RECONFERIR_DEPOIS_DE = 6 * 3600 * 1000 // mede de novo se a última conferência tem mais de 6 h
 const CHAVE_IGNORADOS = 'director:volumes-ignorados'
+const CANAL_PRESENCA = 'discos-conectados'
 const CHAVE_VISTAS = 'director:pastas-vistas' // pastas que parecem projeto e já foram mostradas, por disco
 
 type Medicao = { copiaId: string; volume: string; relativo: string }
@@ -25,6 +27,8 @@ type Sincronizacao = {
   ignorar: (uuid: string, nome: string) => void
   deixarDeIgnorar: (uuid: string) => void
   volumeDoDisco: (discoId: string) => VolumeExterno | undefined
+  /** Quem está com o disco conectado em OUTRO Mac agora (id da pessoa), ou null. Vem da presença ao vivo. */
+  comQuem: (discoId: string) => string | null
   atualizar: () => void
   reconferir: (discoId: string) => void
   recarregarCopias: () => void
@@ -127,6 +131,24 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
   )
 
   // ------------------------------------------------------------------
+  // Plano B: disco sem identificação legível (ex.: o Mac não deu permissão) cujo número de
+  // série do volume bate com um disco já cadastrado → é esse disco, só que sem ler nada nele.
+  // ------------------------------------------------------------------
+  const reconhecerPorSerie = useCallback(async (vols: VolumeExterno[]) => {
+    const series = vols.filter((v) => !v.identificacao && v.uuid).map((v) => v.uuid)
+    if (!series.length) return vols
+    const { data, error } = await supabase.from('discos').select('id,nome,tipo,volume_uuid').in('volume_uuid', series)
+    if (error || !data) return vols
+    return vols.map((v) => {
+      if (v.identificacao || !v.uuid) return v
+      const achados = data.filter((d) => d.volume_uuid === v.uuid)
+      if (achados.length !== 1) return v // nenhum ou ambíguo: não arrisca
+      const d = achados[0]
+      return { ...v, identificacao: { director: 1 as const, id: d.id, nome: d.nome, tipo: d.tipo }, porSerie: true }
+    })
+  }, [])
+
+  // ------------------------------------------------------------------
   // Sincronizar um disco conectado
   // ------------------------------------------------------------------
   const emAndamento = useRef(new Set<string>())
@@ -134,7 +156,8 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
   const sincronizarVolume = useCallback(
     async (vol: VolumeExterno, forcarMedicao = false) => {
       const ident = vol.identificacao
-      if (!ident || emAndamento.current.has(vol.caminho)) return
+      // Reconhecido só pelo número de série (sem ler o disco): não lê pastas nem marca nada como sumido.
+      if (!ident || vol.porSerie || emAndamento.current.has(vol.caminho)) return
       emAndamento.current.add(vol.caminho)
       try {
         const { data: disco } = await supabase.from('discos').select('id,tipo').eq('id', ident.id).maybeSingle()
@@ -238,12 +261,12 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
   )
 
   const atualizar = useCallback(async () => {
-    const vols = await api.volumes()
+    const vols = await reconhecerPorSerie(await api.volumes())
     setVolumes(vols)
     // Desconectados: cancela medições pendentes deles.
     fila.current = fila.current.filter((f) => vols.some((v) => v.caminho === f.volume))
     for (const v of vols) await sincronizarVolume(v)
-  }, [api, sincronizarVolume])
+  }, [api, sincronizarVolume, reconhecerPorSerie])
 
   useEffect(() => {
     api.disponivel().then((ok) => {
@@ -254,6 +277,46 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
   }, [api, atualizar])
 
   const volumeDoDisco = (discoId: string) => volumes.find((v) => v.identificacao?.id === discoId)
+
+  // ------------------------------------------------------------------
+  // Presença ao vivo: cada Director aberto avisa aos outros quais discos estão plugados nele.
+  // Quando o disco sai, o Mac dorme, perde a internet ou o app fecha, o aviso some sozinho.
+  // Canal privado: só a equipe logada entra (regras em supabase/migrations/0009_presenca_discos.sql).
+  // ------------------------------------------------------------------
+  const [noutros, setNoutros] = useState(new Map<string, string>()) // id do disco → id da pessoa
+  const [canalPronto, setCanalPronto] = useState(false)
+  const canalPresenca = useRef<RealtimeChannel | null>(null)
+  useEffect(() => {
+    // Uma chave por janela aberta (a mesma pessoa pode estar em dois Macs).
+    const minhaChave = `${eu}:${crypto.randomUUID()}`
+    const canal = supabase.channel(CANAL_PRESENCA, { config: { private: true, presence: { key: minhaChave } } })
+    canalPresenca.current = canal
+    canal
+      .on('presence', { event: 'sync' }, () => {
+        const mapa = new Map<string, string>()
+        for (const [chave, metas] of Object.entries(canal.presenceState<{ perfil: string; discos: string[] }>())) {
+          if (chave === minhaChave) continue
+          for (const m of metas) for (const d of m.discos ?? []) mapa.set(d, m.perfil)
+        }
+        setNoutros(mapa)
+      })
+      .subscribe((status) => setCanalPronto(status === 'SUBSCRIBED'))
+    return () => {
+      canalPresenca.current = null
+      setCanalPronto(false)
+      supabase.removeChannel(canal)
+    }
+  }, [eu])
+
+  const meusDiscos = volumes
+    .map((v) => v.identificacao?.id)
+    .filter((id): id is string => !!id && (discos ?? []).some((d) => d.id === id))
+    .sort()
+    .join(',')
+  useEffect(() => {
+    if (!canalPronto || !canalPresenca.current) return
+    canalPresenca.current.track({ perfil: eu, discos: meusDiscos ? meusDiscos.split(',') : [] })
+  }, [canalPronto, meusDiscos, eu])
 
   const valor: Sincronizacao = {
     disponivel,
@@ -268,6 +331,7 @@ export function ProvedorSincronizacao({ children }: { children: ReactNode }) {
     ignorar: (uuid, nome) => guardarIgnorados([...ignoradosComNome.filter((x) => x.uuid !== uuid), { uuid, nome }]),
     deixarDeIgnorar: (uuid) => guardarIgnorados(ignoradosComNome.filter((x) => x.uuid !== uuid)),
     volumeDoDisco,
+    comQuem: (discoId) => (volumeDoDisco(discoId) ? null : (noutros.get(discoId) ?? null)),
     atualizar,
     reconferir: (discoId) => {
       const vol = volumeDoDisco(discoId)

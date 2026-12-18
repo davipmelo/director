@@ -53,6 +53,8 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
   function copiaMostrada(c: Copia) {
     const disco = s.discos.find((d) => d.id === c.disco_id)
     const volume = disco ? s.volumeDoDisco(disco.id) : undefined
+    const outro = disco ? s.comQuem(disco.id) : null
+    const comOutro = outro ? (porId.get(outro)?.nome.split(' ')[0] ?? 'outra pessoa') : null
     const medindoAgora = s.medindo?.copiaId === c.id
     return (
       <div
@@ -111,7 +113,9 @@ export function Copias({ projeto }: { projeto: { id: string; nome: string; statu
           >
             <span className={`truncate font-medium ${c.presente ? '' : 'text-apagado line-through'}`}>{disco?.nome ?? '…'}</span>
           </Dica>
-          {volume && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" title="Conectado agora" />}
+          {(volume || comOutro) && (
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" title={comOutro ? `Conectado agora com ${comOutro}` : 'Conectado agora'} />
+          )}
           {outras.length > 0 && <OutrasCopias outras={outras} aoEscolher={setEscolhidaId} />}
           <span className="flex-1" />
           <span className="shrink-0 text-[12px] text-suave tabular-nums">

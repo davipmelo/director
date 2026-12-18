@@ -21,6 +21,9 @@ mac:
     - target: zip
       arch: [arm64, x64]
   category: public.app-category.productivity
+  # Texto do pedido de permissão do macOS para ler HDs e SSDs (Volumes removíveis).
+  extendInfo:
+    NSRemovableVolumesUsageDescription: "O Director lê os HDs e SSDs para reconhecer cada disco e achar as pastas dos projetos. Ele não apaga nem muda seus arquivos."
   # Sem conta Apple por enquanto: assinatura "ad-hoc" (necessária em Macs com chip Apple).
   identity: "-"
   hardenedRuntime: false

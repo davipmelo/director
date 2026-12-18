@@ -101,6 +101,29 @@ async function lerJson<T>(caminho: string): Promise<T | null> {
   }
 }
 
+/** Erro de "o macOS não deixou" (permissão de Volumes removíveis negada ou não dada). */
+const ehSemPermissao = (e: unknown) => ['EPERM', 'EACCES'].includes(String((e as NodeJS.ErrnoException)?.code))
+
+/**
+ * Lê o arquivo de identificação do disco. Diferencia "não tem arquivo" de "o Mac não deixou ler":
+ * sem a permissão, o disco não pode aparecer como novo (ele pode já estar registrado).
+ */
+async function lerIdentificacao(caminho: string): Promise<{ identificacao: IdentificacaoDisco | null; semPermissao: boolean }> {
+  try {
+    const dados = JSON.parse(await fsp.readFile(join(caminho, ARQUIVO_DISCO), 'utf8'))
+    return { identificacao: dados && dados.director === 1 ? (dados as IdentificacaoDisco) : null, semPermissao: false }
+  } catch (e) {
+    if (ehSemPermissao(e)) return { identificacao: null, semPermissao: true }
+    // Sem o arquivo: confere se dá para abrir a raiz do disco (sem permissão, às vezes o erro vem como "não existe").
+    try {
+      await fsp.readdir(caminho)
+    } catch (e2) {
+      if (ehSemPermissao(e2)) return { identificacao: null, semPermissao: true }
+    }
+    return { identificacao: null, semPermissao: false }
+  }
+}
+
 // ---------------------------------------------------------------------
 // Volumes conectados
 // ---------------------------------------------------------------------
@@ -141,7 +164,7 @@ export async function listarVolumes(): Promise<VolumeExterno[]> {
         capacidade,
         livre,
         gravavel: info.WritableVolume !== false,
-        identificacao: await lerJson<IdentificacaoDisco>(join(caminho, ARQUIVO_DISCO))
+        ...(await lerIdentificacao(caminho))
       })
     } catch {
       /* volume sumiu no meio da leitura ou não é um disco: ignora */

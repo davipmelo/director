@@ -13,7 +13,7 @@ import { useNavegacao } from './navegacao'
 import { useProjetos, type ProjetoLista } from './Projetos'
 import { discoEsquecido, useAlertas } from './Alertas'
 import { descrever, useHistorico } from './historico'
-import { CampoTexto, ModalRegistrar, PastasDoDisco, StatusMedicao, desvincularCopia } from './Discos'
+import { AvisoLeituraDisco, CampoTexto, ModalRegistrar, PastasDoDisco, StatusMedicao, desvincularCopia } from './Discos'
 import { Alerta, AlertaLista, BARRA_STATUS, BarraEspaco, Botao, Mensagem, PilulaTipo, Seletor, quando } from './ui'
 import { aparece, secao } from './movimento'
 import { ColunaAjustavel } from './ListaProjetos'
@@ -28,6 +28,9 @@ function useSituacaoDisco() {
   const { porId } = useEquipe()
   return (d: Disco) => {
     const conectado = !!s.volumeDoDisco(d.id)
+    // Plugado no Mac de outra pessoa (presença ao vivo).
+    const outro = s.comQuem(d.id)
+    const comOutro = outro ? (porId.get(outro)?.nome.split(' ')[0] ?? 'outra pessoa') : null
     const lotando = a.lotando.find((l) => l.disco.id === d.id)
     const esquecido = discoEsquecido(d)
     const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome.split(' ')[0] : null
@@ -55,18 +58,20 @@ function useSituacaoDisco() {
           )}
         </>
       )
-    if (esquecido && !conectado) avisos.push('Faz mais de 6 meses que ninguém conecta este disco. Vale conectar para conferir se ele ainda funciona.')
+    if (esquecido && !conectado && !comOutro) avisos.push('Faz mais de 6 meses que ninguém conecta este disco. Vale conectar para conferir se ele ainda funciona.')
     if (d.status === 'defeito') avisos.push('Marcado como “com defeito”.')
     if (sumidas > 0)
       avisos.push(`${sumidas} ${sumidas === 1 ? 'pasta vinculada não foi encontrada' : 'pastas vinculadas não foram encontradas'} na última leitura.`)
     return {
       avisos,
       conectado,
+      /** Conectado aqui ou no Mac de outra pessoa (bolinha verde). */
+      ligado: conectado || !!comOutro,
       lotando,
       esquecido,
       pastasNovas: conectado ? s.pastasNovas(d.id).length : 0,
       projetos: new Set(s.copias.filter((c) => c.disco_id === d.id && c.presente).map((c) => c.projeto_id)).size,
-      visto: conectado ? 'conectado agora' : `visto ${quando(d.ultimo_scan_em)}${quem ? ` com ${quem}` : ''}`
+      visto: conectado ? 'conectado agora' : comOutro ? `conectado agora com ${comOutro}` : `visto ${quando(d.ultimo_scan_em)}${quem ? ` com ${quem}` : ''}`
     }
   }
 }
@@ -93,6 +98,11 @@ function TelaUnificada() {
     aberto?.t === 'disco' ? s.discos.some((d) => d.id === aberto.id) : aberto?.t === 'volume' ? novos.some((v) => v.caminho === aberto.caminho) : false
   useEffect(() => {
     if (existe) return
+    // O disco aberto acabou de ser cadastrado (saiu de "não registrados"): continua nele, agora como disco.
+    if (aberto?.t === 'volume') {
+      const idNovo = s.volumes.find((v) => v.caminho === aberto.caminho)?.identificacao?.id
+      if (idNovo && s.discos.some((d) => d.id === idNovo)) return n.abrirDisco({ t: 'disco', id: idNovo })
+    }
     const primeiro = discosEmOrdem(s.discos)[0]
     if (novos[0]) n.abrirDisco({ t: 'volume', caminho: novos[0].caminho })
     else if (primeiro) n.abrirDisco({ t: 'disco', id: primeiro.id })
@@ -233,7 +243,7 @@ function ListaDiscos() {
                           <AlertaLista itens={x.avisos} />
                           <span className="flex-1" />
                           {x.pastasNovas > 0 && <span title={`${x.pastasNovas} pastas novas`} className="h-1.5 w-1.5 rounded-full bg-sky-400" />}
-                          {x.conectado && <span title="Conectado agora" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                          {x.ligado && <span title={x.visto.replace(/^c/, 'C')} className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
                           <span className="text-[11px] text-apagado tabular-nums">{tamanhoLegivel(d.livre_bytes)}</span>
                         </div>
                         <BarraEspaco capacidade={d.capacidade_bytes} livre={d.livre_bytes} className="mt-1.5 h-1" />
@@ -243,7 +253,7 @@ function ListaDiscos() {
                               {x.projetos} {x.projetos === 1 ? 'projeto' : 'projetos'}
                             </span>
                             <span>·</span>
-                            <span className={`min-w-0 flex-1 truncate ${x.conectado ? 'text-emerald-300' : ''}`}>{x.visto}</span>
+                            <span className={`min-w-0 flex-1 truncate ${x.ligado ? 'text-emerald-300' : ''}`}>{x.visto}</span>
                           </div>
                         )}
                       </ItemLista>
@@ -401,7 +411,7 @@ function PaginaDisco({ id }: { id: string }) {
             gatilho={<PilulaTipo tipo={disco.tipo} />}
             titulo="Trocar o tipo (HD ou SSD)"
           />
-          <span className={`text-[12px] ${x.conectado ? 'text-emerald-300' : 'text-apagado'}`}>{x.visto}</span>
+          <span className={`text-[12px] ${x.ligado ? 'text-emerald-300' : 'text-apagado'}`}>{x.visto}</span>
         </div>
         <div className="mb-5 flex flex-wrap items-center gap-3">
           {/* Nome: clique para renomear (o nome da etiqueta). Só muda no Director: o disco é reconhecido pelo código, não pelo nome. */}
@@ -430,10 +440,16 @@ function PaginaDisco({ id }: { id: string }) {
           {volume && (
             <div className="flex gap-2">
               <Botao onClick={() => window.director.discos.mostrarNoFinder(volume.caminho, '')}>Abrir no Finder</Botao>
-              <Botao onClick={() => s.reconferir(id)}>Conferir tamanhos</Botao>
+              {!volume.porSerie && <Botao onClick={() => s.reconferir(id)}>Conferir tamanhos</Botao>}
             </div>
           )}
         </div>
+
+        {volume?.porSerie && (
+          <div className="mb-5">
+            <AvisoLeituraDisco volume={volume} />
+          </div>
+        )}
 
         {/* Espaço */}
         <div className="mb-5 rounded-xl border border-borda bg-painel p-4">
@@ -449,7 +465,7 @@ function PaginaDisco({ id }: { id: string }) {
               <b className="font-semibold text-texto">{x.projetos}</b> {x.projetos === 1 ? 'projeto' : 'projetos'}
             </span>
             <span>
-              <b className="font-semibold text-texto">{volume ? naoVinculadas : '—'}</b> pastas sem vínculo
+              <b className="font-semibold text-texto">{volume && !volume.porSerie ? naoVinculadas : '—'}</b> pastas sem vínculo
               {!volume && <span className="text-apagado"> (conecte o disco para ver)</span>}
             </span>
           </div>
@@ -656,7 +672,11 @@ function PaginaVolume({ caminho }: { caminho: string }) {
   return (
     <div className="max-w-2xl px-7 pt-8 pb-12">
       <div className="mb-1 flex items-center gap-2">
-        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">NOVO</span>
+        {v.semPermissao ? (
+          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">SEM PERMISSÃO</span>
+        ) : (
+          <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">{v.identificacao ? 'JÁ IDENTIFICADO' : 'NOVO'}</span>
+        )}
         <span className="text-[12px] text-emerald-300">conectado agora</span>
       </div>
       <h2 className="mb-5 text-[24px] font-semibold tracking-tight">{v.nome}</h2>
@@ -669,11 +689,27 @@ function PaginaVolume({ caminho }: { caminho: string }) {
         </div>
         <BarraEspaco capacidade={v.capacidade} livre={v.livre} className="h-2.5" />
       </div>
-      <p className="mb-6 leading-relaxed text-suave">
-        O Director ainda não conhece este disco. Se for da produtora, registre para ele acompanhar os projetos que estão aqui.
-        Registrar grava só um arquivo oculto pequeno de identificação; nada mais é mexido.
-      </p>
-      <div className="flex gap-2">
+      {v.semPermissao ? (
+        // Sem permissão não dá para saber se o disco já está registrado: não oferece registrar.
+        <div className="mb-6">
+          <AvisoLeituraDisco volume={v} />
+          <p className="mt-3 text-[12px] leading-relaxed text-apagado">
+            Ele pode já estar registrado no Director. Depois de liberar, ele aparece com o nome certo.
+          </p>
+        </div>
+      ) : v.identificacao ? (
+        <p className="mb-6 leading-relaxed text-suave">
+          Este disco tem a identificação de um disco registrado como <b className="text-texto">“{v.identificacao.nome}”</b>, mas ele não aparece na
+          lista de discos do Director. Pode ser que a lista ainda esteja carregando (espere alguns segundos) ou que o cadastro tenha sido
+          interrompido. Só use “Cadastrar no Director” se tiver certeza de que ele não está na lista com outro nome.
+        </p>
+      ) : (
+        <p className="mb-6 leading-relaxed text-suave">
+          O Director ainda não conhece este disco. Se for da produtora, registre para ele acompanhar os projetos que estão aqui.
+          Registrar grava só um arquivo oculto pequeno de identificação; nada mais é mexido.
+        </p>
+      )}
+      <div className={`flex gap-2 ${v.semPermissao ? 'hidden' : ''}`}>
         <Botao principal onClick={() => setRegistrando(true)}>
           {v.identificacao ? 'Cadastrar no Director' : 'Registrar disco'}
         </Botao>

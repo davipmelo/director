@@ -8,7 +8,7 @@ O planejamento completo está em [docs/PLANEJAMENTO.md](docs/PLANEJAMENTO.md).
 
 - **Projetos:** status, etapas, entregas com prazo, escopo, referências e mural com @menções. Lista com busca, filtros e ordenação (com sentido crescente/decrescente para cada critério).
 - **Início:** o que está com você e, na barra da esquerda (largura ajustável), as próximas entregas, gravações, discos e alertas de backup.
-- **Discos (só no Mac):** reconhece HDs e SSDs ao conectar, mede o espaço e encontra as pastas de projeto. Cada pasta é ligada a um projeto por clique, uma a uma ou em lote ("Vincular em lote" sugere o projeto mais provável de cada pasta, em qualquer conexão do disco). Dá para desvincular uma pasta e desfazer um lote.
+- **Discos (só no Mac):** reconhece HDs e SSDs ao conectar, mede o espaço e encontra as pastas de projeto. Cada pasta é ligada a um projeto por clique, uma a uma ou em lote ("Vincular em lote" sugere o projeto mais provável de cada pasta, em qualquer conexão do disco). Dá para desvincular uma pasta e desfazer um lote. Quando um disco está plugado no Mac de alguém, todo mundo vê "conectado agora com Fulano".
 - **Backups:** mostra onde está cada projeto, cópia única, cópias divergentes e o que falta arquivar.
 - **Atualizações:** quando sai uma versão nova, um aviso grande aparece no centro da tela.
 

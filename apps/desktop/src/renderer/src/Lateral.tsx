@@ -221,13 +221,15 @@ function ResumoDoDia() {
       >
         {modoDiscos === 'individual' &&
           discosAtivos.map((d) => {
-            const conectado = !!s.volumeDoDisco(d.id)
+            const outro = s.comQuem(d.id)
+            const comOutro = outro ? (porId.get(outro)?.nome.split(' ')[0] ?? 'outra pessoa') : null
+            const conectado = !!s.volumeDoDisco(d.id) || !!comOutro
             const quem = d.ultimo_scan_por ? porId.get(d.ultimo_scan_por)?.nome.split(' ')[0] : null
             return (
               <button
                 key={d.id}
                 onClick={() => n.irParaDisco({ t: 'disco', id: d.id })}
-                title={conectado ? 'Conectado agora' : `Visto ${quando(d.ultimo_scan_em)}${quem ? ` com ${quem}` : ''}`}
+                title={conectado ? `Conectado agora${comOutro ? ` com ${comOutro}` : ''}` : `Visto ${quando(d.ultimo_scan_em)}${quem ? ` com ${quem}` : ''}`}
                 className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-elevado/60"
               >
                 <div className="mb-1 flex items-center gap-1.5 text-[12px]">

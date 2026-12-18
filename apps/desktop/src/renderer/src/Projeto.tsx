@@ -786,7 +786,7 @@ function Mural({ projetoId }: { projetoId: string }) {
                   </button>
                 )}
               </div>
-              <div className="whitespace-pre-wrap leading-relaxed select-text">
+              <div className="min-w-0 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere] select-text">
                 <TextoComMencoes texto={a.texto} />
               </div>
             </div>

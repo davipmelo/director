@@ -10,6 +10,7 @@ Revisão feita para a versão 0.3.0 (dezembro de 2026). O Director guarda dados 
 - **Verificação em duas etapas.** Admins só agem como admin depois do código do celular; o próprio banco confere isso. Membros podem ligar em Ajustes › Minha conta. Quem ligou só vê os dados depois do código.
 - **Conta desativada perde o acesso na hora.** O banco confere a cada pedido.
 - **Ações de admin** (mudar papel, desativar, senha temporária, excluir) ficam em funções que conferem o papel e a verificação. Senha temporária só vale para membros.
+- **Discos conectados ao vivo.** O aviso "conectado agora com Fulano" passa por um canal privado: só a equipe ativa (com a verificação feita, quando ligada) vê e envia. Leva só o código do disco e quem está com ele; nada é gravado em tabela (migração 0009).
 - **"Quem fez"** (criou o projeto, adicionou a referência, conferiu a cópia, leu o disco) é preenchido pelo banco: ninguém registra uma ação no nome de outra pessoa.
 
 ### App no computador

@@ -147,6 +147,34 @@ export function ModalRegistrar({ volume, aoFechar }: { volume: VolumeExterno; ao
 type ProjetoResumo = { id: string; nome: string; status: StatusProjeto; cliente: { nome: string } | null }
 
 // =====================================================================
+// Aviso: o Mac não deixou ler o disco (ou ele foi reconhecido só pelo número de série)
+// =====================================================================
+export function AvisoLeituraDisco({ volume }: { volume: VolumeExterno }) {
+  if (volume.semPermissao)
+    return (
+      <Mensagem tipo="aviso">
+        <div className="font-medium">O Mac não deixou o Director ler este disco.</div>
+        <div className="mt-1 text-[12px] leading-relaxed">
+          Para liberar: abra <b>Ajustes do Sistema › Privacidade e Segurança › Arquivos e Pastas</b>, procure <b>Director</b> e ligue{' '}
+          <b>Volumes removíveis</b>. Depois feche o Director (⌘Q) e abra de novo, com o disco conectado.
+          {volume.porSerie && ' Enquanto isso, o disco foi reconhecido pelo número de série, mas as pastas dele não são lidas.'}
+        </div>
+      </Mensagem>
+    )
+  if (volume.porSerie)
+    return (
+      <Mensagem tipo="aviso">
+        <div className="font-medium">O arquivo de identificação deste disco não foi encontrado.</div>
+        <div className="mt-1 text-[12px] leading-relaxed">
+          O Director reconheceu o disco pelo número de série, mas não lê as pastas dele, para não marcar nada como sumido por engano.
+          Se o arquivo oculto .director-disk.json foi apagado da raiz do disco, fale com quem cuida do Director.
+        </div>
+      </Mensagem>
+    )
+  return null
+}
+
+// =====================================================================
 // Meio: pastas de um disco conectado (para vincular a projetos)
 // =====================================================================
 export function PastasDoDisco({ id }: { id: string }) {
@@ -182,6 +210,12 @@ export function PastasDoDisco({ id }: { id: string }) {
   if (!disco) return null
   if (!volume)
     return <div className="p-12 text-center text-suave">Conecte o disco neste Mac para ver e vincular as pastas dele.</div>
+  if (volume.porSerie)
+    return (
+      <div className="p-5">
+        <AvisoLeituraDisco volume={volume} />
+      </div>
+    )
 
   return (
     <div className="p-5">
