@@ -17,8 +17,11 @@ Precisa do Node.js 22 ou mais novo.
 
 ```bash
 npm install
+git config core.hooksPath .githooks   # liga a trava de privacidade (uma vez)
 npm run dev
 ```
+
+O repositório é público: a trava recusa commits com planilhas, chaves, senhas ou e-mails reais.
 
 Para testar a faixa de "versão nova disponível" sem publicar nada:
 

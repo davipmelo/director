@@ -1,0 +1,35 @@
+#!/bin/bash
+# Trava de privacidade do Director (repositório PÚBLICO).
+# Roda antes de cada commit e recusa o commit se achar dado privado.
+# Ativar uma vez em cada computador:  git config core.hooksPath .githooks
+set -u
+erro=0
+avisar() { echo "✋ Commit recusado: $1" >&2; erro=1; }
+
+# 1. E-mail do autor tem que ser o anônimo do GitHub.
+email=$(git config user.email)
+case "$email" in
+  *@users.noreply.github.com) ;;
+  *) avisar "o e-mail do commit ($email) não é o anônimo do GitHub. Rode: git config user.email 201767024+davipmelo@users.noreply.github.com" ;;
+esac
+
+# 2. Nenhum arquivo de dados (planilhas, dumps, chaves).
+arquivos=$(git diff --cached --name-only --diff-filter=AM)
+for f in $arquivos; do
+  case "$f" in
+    supabase/backup/chave-publica.pem) ;;
+    *.xlsx|*.xls|*.csv|*.tsv|*.numbers|*.dump|*.sql.gz|*.enc|*.pem|*.key|*.p12|.env|.env.*|*/.env)
+      [ "$f" = ".env.example" ] || avisar "arquivo de dados/segredo: $f" ;;
+  esac
+done
+
+# 3. Nada de segredo ou e-mail real no conteúdo adicionado.
+adicionado=$(git diff --cached -U0 --no-color -- . ':(exclude)package-lock.json' ':(exclude).githooks/pre-commit' | grep '^+' | grep -v '^+++')
+if echo "$adicionado" | grep -E -q 'sb_secret_|service_role.{0,5}[:=].{0,5}eyJ|eyJhbGciOi[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|postgres(ql)?://[^ ]*:[^ ]*@'; then
+  avisar "parece ter uma chave secreta, token ou senha de banco no que foi alterado."
+fi
+emails=$(echo "$adicionado" | grep -o -i -E '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' | grep -v -i -E '@users\.noreply\.github\.com$|^noreply@anthropic\.com$|@exemplo\.com$|@example\.com$|@[0-9.]+x?\.png$|@2x\.' | sort -u)
+[ -n "$emails" ] && avisar "e-mail real no conteúdo: $(echo $emails)"
+
+[ $erro -eq 0 ] || { echo "Se tiver certeza de que não é dado privado, fale com o mantenedor antes de forçar." >&2; exit 1; }
+exit 0

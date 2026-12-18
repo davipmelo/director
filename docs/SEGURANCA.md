@@ -21,6 +21,10 @@ Revisão feita para a versão 0.3.0 (dezembro de 2026). O Director guarda dados 
 
 ### Código e atualizações (GitHub)
 - O repositório é público, mas não tem segredos nem dados da produtora. O GitHub bloqueia o envio de chaves secretas por engano.
+- **Trava antes de cada commit** (`.githooks/pre-commit`): recusa planilhas, dumps, chaves, `.env`, senhas de banco, e-mails reais e commits feitos com e-mail que não seja o anônimo do GitHub. Ativar uma vez em cada computador: `git config core.hooksPath .githooks`.
+- O `.gitignore` bloqueia planilhas (`.xlsx`, `.csv`…), dumps, arquivos `.enc` e chaves `.pem` (menos a chave pública do backup).
+- Dados reais (como o export do Monday e o script de importação) ficam **fora** da pasta do projeto, em `~/Documents/director-importacao/`.
+- Em 18/12/2026 o histórico foi limpo: e-mails pessoais dos commits antigos e um nome de cliente real usado como exemplo foram removidos.
 - A `main` não pode ser apagada nem reescrita, e as versões (`v*`) não podem ser apagadas nem trocadas.
 - Só rodam ações oficiais do GitHub, travadas pela versão exata.
 - Alertas e correções automáticas de dependências com falhas estão ligados.

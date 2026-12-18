@@ -6,3 +6,18 @@ dist/
 !.env.example
 .DS_Store
 *.log
+
+# Dados reais da produtora NUNCA entram no GitHub (repositório público).
+# Exports do Monday, planilhas, dumps de banco e chaves ficam fora desta pasta.
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.numbers
+*.dump
+*.sql.gz
+*.enc
+*.pem
+!supabase/backup/chave-publica.pem
+importacao/
+backup/aberto/
